@@ -118,6 +118,35 @@ framework was removed 2026-10-24 (sources at the git tag `web-in-tree`);
 it returns as the package `zell-lang/web` built on `TypesWith` + `Invoke`,
 and its hot paths decide the unrolling/`p.Type` spec.
 
+**Web service performance, state as of 2026-11-03** (release 0.2.1,
+`benchmarks/techempower/`, README "Results" has the table): services in
+Zell, Go, .NET, actix-web and axum (`rust/` workspace; its `Cargo.lock`
+lives only on the bench server, not committed), `run.sh` with wrk -t8
+-c256 and CPU pinning. Benchmarks and tests run on the dedicated server
+176.53.227.140 (`/root/zell-pipe`, toolchain `/opt/zell-0.2.1`; runtime
+needs `CFLAGS_EXTRA=-Wno-error=array-bounds` under gcc 15); Windows has no
+linker for running them. Short run 2026-11-02, k req/s, Zell / Go / .NET /
+actix / axum: plaintext 636/465/521/581/627, pipelined
+2501/598/2995/6788/1415, json 636/452/536/579/626, db 209/181/213/236/235,
+queries 12.6/12.0/11.6/12.1/12.9, fortunes 179/129/191/230/222, updates
+5.1/4.9/4.8/4.9/5.2, cached 559/344/495/586/594; peak RSS whole run 43/57/
+195/21/26 MB. 0.2.1 brought: pipelined responses batched into one write
+plus exact-path route lookup (1.2M → 2.5M), per-thread RNG until `Seed`
+(cached 3.8x faster), cycle collector freeing zombies whenever a buffer
+fills (RSS 150 → 43 MB). zell-lang.org `/performance` shows this short run
+(labelled as one short round, by the user's decision; the rule is a full
+run on the server). Open gaps, in priority order: (a) pipelined vs
+actix-web 2.7x — ~40% of the profile is refcounting through the handler
+chain (Router → middleware lambda → routerCore → dispatch), fix is
+borrowed arguments for interface/closure calls in the compiler; (b)
+fortunes/db 12–28% behind Rust — row decoding → response path, not
+profiled; (c) memory with the DB 43 vs 21–26 MB, not profiled; (d) LTO in
+the release toolchain. Known unrelated failures: `panics/
+sync_unwind_nested_setjmp` SIGILL with locally built clang-23 toolchains
+(passes with the release one); gcc 15 `-Werror=array-bounds` false
+positive in `runtime/src/crypto/api2.c`. Releases: `gh workflow run
+release.yml -f tag=vX.Y.Z -f dry_run=false` (dry_run defaults to true).
+
 Next, in this order:
 
 1. **Async performance** — the one root of every remaining async loss
