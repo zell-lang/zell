@@ -18,7 +18,7 @@ use lsp_types::{
 };
 use std::collections::{HashMap, HashSet};
 use zell::ast::ExprKind;
-use zell::sema::{BUILTIN_ATTRS, index::{SymKey, SymbolId, SymbolKind}};
+use zell::sema::{attrs::{builtin_params, PKind}, BUILTIN_ATTRS, index::{SymKey, SymbolId, SymbolKind}};
 use zell::session::Analysis;
 use zell::span::Span;
 use zell::types::{Type, TypeId};
@@ -165,6 +165,8 @@ pub(crate) fn completions(a: &Analysis, file: usize, off: u32, caps: CompletionC
         items.into_iter().enumerate().map(|(i, it)| Cand { rank: if it.kind == Some(CompletionItemKind::FIELD) { R_FIELD } else { R_MEMBER }, item: it, order: i as u32 }).collect()
     } else if let Some(cands) = attribute_name_cands(a, file, start) {
         cands
+    } else if let Some(cands) = attribute_arg_cands(a, file, start) {
+        cands
     } else if let Some(cands) = struct_literal_field_cands(a, file, start) {
         cands
     } else {
@@ -202,6 +204,133 @@ fn attribute_name_cands(a: &Analysis, file: usize, start: usize) -> Option<Vec<C
         out.push(Cand { item: plain(&st.name, CompletionItemKind::CLASS, Some("user attribute")), rank: R_LOCAL, order });
     }
     Some(out)
+}
+
+/// Parameter names inside `@name(...)`: the builtin's parameters or the
+/// fields of a user `@attribute` struct, minus those already given. `None`
+/// when the caret is not in a parameter-name slot (e.g. after `name:`).
+fn attribute_arg_cands(a: &Analysis, file: usize, start: usize) -> Option<Vec<Cand>> {
+    let bytes = a.files.get(file)?.text.as_bytes();
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+
+    // The token before the caret word must open a slot: `(` or `,`.
+    let mut i = start;
+    while i > 0 && bytes[i - 1].is_ascii_whitespace() {
+        i -= 1;
+    }
+    if i == 0 || !matches!(bytes[i - 1], b'(' | b',') {
+        return None;
+    }
+
+    // The unmatched `(` around the caret, skipping nested brackets and strings.
+    let mut depth = 0i32;
+    let mut open = None;
+    let mut j = i;
+    while j > 0 {
+        j -= 1;
+        match bytes[j] {
+            b')' | b']' | b'}' => depth += 1,
+            b'(' | b'[' | b'{' if depth > 0 => depth -= 1,
+            b'(' => {
+                open = Some(j);
+                break;
+            }
+            b'[' | b'{' | b';' => return None,
+            b'"' => {
+                while j > 0 && bytes[j - 1] != b'"' {
+                    j -= 1;
+                }
+                j = j.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+    let open = open?;
+
+    // `@a.b.name` right before the `(`.
+    let mut k = open;
+    while k > 0 && (is_ident(bytes[k - 1]) || bytes[k - 1] == b'.') {
+        k -= 1;
+    }
+    if k == 0 || bytes[k - 1] != b'@' || k == open {
+        return None;
+    }
+    let path = std::str::from_utf8(&bytes[k..open]).ok()?;
+    let last = path.rsplit('.').next()?;
+    let last_off = (open - last.len()) as u32;
+
+    // Names already given: `ident :` at depth 0 between `(` and the caret.
+    let args = std::str::from_utf8(&bytes[open + 1..i]).ok()?;
+    let mut used = HashSet::new();
+    let mut d = 0i32;
+    let mut word = String::new();
+    let mut in_str = false;
+    for c in args.chars() {
+        if in_str {
+            in_str = c != '"';
+            continue;
+        }
+        match c {
+            '"' => in_str = true,
+            '(' | '[' | '{' => d += 1,
+            ')' | ']' | '}' => d -= 1,
+            ':' if d == 0 && !word.is_empty() => {
+                used.insert(std::mem::take(&mut word));
+                continue;
+            }
+            _ => {}
+        }
+        if c.is_alphanumeric() || c == '_' {
+            word.push(c);
+        } else if !c.is_whitespace() {
+            word.clear();
+        }
+    }
+
+    let item = |name: &str, detail: String, order: usize| {
+        let mut it = plain(name, CompletionItemKind::PROPERTY, Some(&detail));
+        it.insert_text = Some(format!("{name}: "));
+        Cand { item: it, rank: R_FIELD, order: order as u32 }
+    };
+
+    let user = a
+        .symbol_at(file, last_off)
+        .or_else(|| if path.contains('.') { None } else { global_name(a, file, path) })
+        .and_then(|id| match a.index.symbol(id).key {
+            SymKey::Struct(sid) => a.hir.structs.get(sid as usize).filter(|st| st.is_attribute),
+            _ => None,
+        });
+    if let Some(st) = user {
+        return Some(
+            st.fields
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| !used.contains(&f.name))
+                .map(|(n, f)| item(&f.name, zell::sema::index::short_type_name(&a.hir, f.ty), n))
+                .collect(),
+        );
+    }
+
+    let params = builtin_params(path);
+    if params.is_empty() {
+        return None;
+    }
+    Some(
+        params
+            .iter()
+            .enumerate()
+            .filter(|(_, (n, _))| !used.contains(*n))
+            .map(|(n, (name, kind))| {
+                let ty = match kind {
+                    PKind::Str => "string",
+                    PKind::Bool => "bool",
+                    PKind::Int => "int",
+                    PKind::Targets => "[]reflect.Target",
+                };
+                item(name, ty.to_string(), n)
+            })
+            .collect(),
+    )
 }
 
 /// Field-name completion inside a struct literal, with the declared field

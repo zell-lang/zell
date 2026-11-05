@@ -15,14 +15,14 @@ pub(crate) const TARGETS: &[&str] = &["Namespace", "Struct", "Interface", "Enum"
 
 /// Parameter kinds of builtin attributes.
 #[derive(Clone, Copy, PartialEq)]
-enum PKind {
+pub enum PKind {
     Str,
     Bool,
     Int,
     Targets,
 }
 
-fn builtin_params(name: &str) -> &'static [(&'static str, PKind)] {
+pub fn builtin_params(name: &str) -> &'static [(&'static str, PKind)] {
     match name {
         "attribute" => &[("targets", PKind::Targets), ("repeatable", PKind::Bool)],
         "deprecated" => &[("message", PKind::Str)],

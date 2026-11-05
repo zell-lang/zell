@@ -26,7 +26,7 @@
 //! the type the context expects, as in Go.
 
 mod arena;
-mod attrs;
+pub mod attrs;
 mod call;
 mod coerce;
 mod collections;
