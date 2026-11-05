@@ -73,7 +73,7 @@ use crate::types::{Type, TypeId, TypeTable};
 use std::collections::HashMap;
 
 pub use consts::Folded;
-pub use resolve::{ImportPolicy, PackageScope};
+pub use resolve::{ImportPolicy, PackageScope, BUILTIN_ATTRS};
 
 /// Analyses a whole program made of `files` (each with its namespace).
 /// Diagnostics carry the index of their file in `files`

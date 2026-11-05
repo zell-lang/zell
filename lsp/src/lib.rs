@@ -297,7 +297,7 @@ pub fn capabilities() -> ServerCapabilities {
             ..Default::default()
         })),
         hover_provider: Some(HoverProviderCapability::Simple(true)),
-        completion_provider: Some(CompletionOptions { trigger_characters: Some(vec![".".into()]), resolve_provider: Some(true), ..Default::default() }),
+        completion_provider: Some(CompletionOptions { trigger_characters: Some(vec![".".into(), "{".into(), ",".into(), "@".into(), "(".into()]), resolve_provider: Some(true), ..Default::default() }),
         signature_help_provider: Some(SignatureHelpOptions {
             trigger_characters: Some(vec!["(".into(), ",".into()]),
             retrigger_characters: Some(vec![",".into()]),

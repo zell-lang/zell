@@ -105,7 +105,7 @@ fn zero(p: &Program, t: TypeId, names: &mut Namer) -> Option<String> {
 }
 
 /// The innermost struct literal around `sel`.
-fn literal_at(ast: &ast::File, sel: Span) -> Option<&Expr> {
+pub(crate) fn literal_at(ast: &ast::File, sel: Span) -> Option<&Expr> {
     let mut found: Option<&Expr> = None;
     Walker {
         on_stmt: &mut |_| {},

@@ -17,7 +17,8 @@ use lsp_types::{
     CompletionItem, CompletionItemKind, CompletionItemLabelDetails, CompletionList, CompletionTextEdit, InsertReplaceEdit, InsertTextFormat, InsertTextMode, TextEdit,
 };
 use std::collections::{HashMap, HashSet};
-use zell::sema::index::{SymKey, SymbolId, SymbolKind};
+use zell::ast::ExprKind;
+use zell::sema::{BUILTIN_ATTRS, index::{SymKey, SymbolId, SymbolKind}};
 use zell::session::Analysis;
 use zell::span::Span;
 use zell::types::{Type, TypeId};
@@ -162,6 +163,10 @@ pub(crate) fn completions(a: &Analysis, file: usize, off: u32, caps: CompletionC
         // Fields before methods, each in declaration order (own members
         // before promoted ones).
         items.into_iter().enumerate().map(|(i, it)| Cand { rank: if it.kind == Some(CompletionItemKind::FIELD) { R_FIELD } else { R_MEMBER }, item: it, order: i as u32 }).collect()
+    } else if let Some(cands) = attribute_name_cands(a, file, start) {
+        cands
+    } else if let Some(cands) = struct_literal_field_cands(a, file, start) {
+        cands
     } else {
         let before = &text[line_start..start];
         let line_prefix = before.trim_end();
@@ -172,6 +177,65 @@ pub(crate) fn completions(a: &Analysis, file: usize, off: u32, caps: CompletionC
     let rest = text[end..].trim_start_matches([' ', '\t']);
     let call_ok = !rest.starts_with('(');
     finish(a, file, cands, &text[start..off], Span::new(start as u32, off as u32), end as u32, call_ok, caps)
+}
+
+/// Candidates for a direct `@name`. User attributes are offered only when
+/// their type name is visible in the current namespace or an import.
+fn attribute_name_cands(a: &Analysis, file: usize, start: usize) -> Option<Vec<Cand>> {
+    let text = a.files.get(file)?.text.as_str();
+    if start == 0 || text.as_bytes().get(start - 1) != Some(&b'@') {
+        return None;
+    }
+
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    for (order, name) in BUILTIN_ATTRS.iter().copied().chain(std::iter::once("embed")).enumerate() {
+        seen.insert(name.to_string());
+        out.push(Cand { item: plain(name, CompletionItemKind::KEYWORD, Some("built-in attribute")), rank: R_LOCAL, order: order as u32 });
+    }
+    for (sid, st) in a.hir.structs.iter().enumerate().filter(|(_, st)| st.is_attribute) {
+        let Some(id) = a.index.lookup(&SymKey::Struct(sid as u32)) else { continue };
+        if global_name(a, file, &st.name) != Some(id) || !seen.insert(st.name.clone()) {
+            continue;
+        }
+        let order = out.len() as u32;
+        out.push(Cand { item: plain(&st.name, CompletionItemKind::CLASS, Some("user attribute")), rank: R_LOCAL, order });
+    }
+    Some(out)
+}
+
+/// Field-name completion inside a struct literal, with the declared field
+/// type shown in each lookup item. A `None` result means the caret is not in
+/// a field-name slot, so ordinary scope completion should handle the request.
+fn struct_literal_field_cands(a: &Analysis, file: usize, start: usize) -> Option<Vec<Cand>> {
+    let ast = a.asts.get(file)?;
+    let literal = crate::generate::literal_at(ast, Span::new(start as u32, start as u32))?;
+    let ExprKind::StructLit { path, fields, .. } = &literal.kind else { return None };
+
+    // Do not offer field names while the caret is in the value expression.
+    let offset = start as u32;
+    if fields.iter().any(|f| f.value.span.start <= offset && offset <= f.value.span.end) {
+        return None;
+    }
+
+    let last = path.segments.last()?;
+    let symbol = a.index.symbol(a.symbol_at(file, last.span.start)?);
+    let SymKey::Struct(sid) = symbol.key else { return None };
+    let st = a.hir.structs.get(sid as usize)?;
+    let own_namespace = symbol.full_name.rsplit_once('.').is_some_and(|(ns, _)| file_ns(a, file) == Some(ns));
+    let used: HashSet<&str> = fields.iter().map(|f| f.name.name.as_str()).collect();
+
+    Some(
+        st.fields
+            .iter()
+            .enumerate()
+            .filter(|(_, field)| !field.embedded && (own_namespace || field.exported) && !used.contains(field.name.as_str()))
+            .map(|(i, field)| {
+                let detail = format!("{}: {}", field.name, zell::sema::index::short_type_name(&a.hir, field.ty));
+                Cand { item: plain(&field.name, CompletionItemKind::FIELD, Some(&detail)), rank: R_FIELD, order: i as u32 }
+            })
+            .collect(),
+    )
 }
 
 /// Members after the `.` before `start`.
