@@ -30,7 +30,7 @@ server by itself. Build and install the extension from those sources
 (Node.js 18+ and npm are needed):
 
 ```sh
-cd ~/.zell/toolchain/current/tools/vscode
+cd ~/.zell/tools/vscode
 npm install
 npx @vscode/vsce package
 code --install-extension zell-*.vsix

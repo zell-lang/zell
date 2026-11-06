@@ -2,19 +2,21 @@
 # Installs a Zell toolchain on Linux or macOS (docs/PLATFORMS.md, "Установка"):
 #
 #   curl -fsSL https://raw.githubusercontent.com/zell-lang/zell/master/scripts/install.sh | sh
-#   sh install.sh [--version X.Y.Z] [--dir ~/.zell/toolchain] [--from zell-X-host.tar.gz]
+#   sh install.sh [--version X.Y.Z] [--dir ~/.zell] [--bin ~/.local/bin] [--from zell-X-host.tar.gz]
 #
 # Downloads zell-<version>-<host>.tar.xz (or .tar.gz) from $ZELL_DIST_URL (a
 # directory of release files; default: the GitHub release of that version, or
-# of the latest one, whose VERSION file names it), checks its .sha256, unpacks
-# it into <dir>/zell-<version>-<host>/ and points <dir>/current at it, then
-# links bin/zell, bin/zell-lsp and bin/zell-mcp into ~/.local/bin (or
-# $ZELL_BIN_DIR). The toolchain is self-contained (bin/lld and the link inputs
-# of every target in targets/): nothing else needs to be installed; `zell
-# doctor` checks it.
+# of the latest one, whose VERSION file names it), checks its .sha256 and
+# unpacks it straight into <dir> ($ZELL_HOME, else ~/.zell), one root like
+# Go's GOROOT: <dir>/bin, std, targets, tools, VERSION. An update replaces
+# bin, std, targets and tools in place; the package store and the rest of
+# <dir> are kept. bin/zell, bin/zell-lsp and bin/zell-mcp are linked into
+# ~/.local/bin (or $ZELL_BIN_DIR, --bin; `--bin ""` links nothing). The
+# toolchain is self-contained (bin/lld and the link inputs of every target in
+# targets/): nothing else needs to be installed; `zell doctor` checks it.
 set -eu
 version=${ZELL_VERSION:-latest}
-dir=${ZELL_TOOLCHAIN_DIR:-$HOME/.zell/toolchain}
+dir=${ZELL_HOME:-$HOME/.zell}
 bindir=${ZELL_BIN_DIR:-$HOME/.local/bin}
 from=""
 while [ $# -gt 0 ]; do
@@ -76,13 +78,31 @@ case "$archive" in
     *.xz) unpack="xz -dc" ;;
     *) unpack="gzip -dc" ;;
 esac
-$unpack < "$archive" | tar xf - -C "$dir"
-name=$($unpack < "$archive" | tar tf - | head -1 | cut -d/ -f1)
-ln -sfn "$dir/$name" "$dir/current"
-mkdir -p "$bindir"
-ln -sf "$dir/current/bin/zell" "$bindir/zell"
-ln -sf "$dir/current/bin/zell-lsp" "$bindir/zell-lsp"
-[ -e "$dir/current/bin/zell-mcp" ] && ln -sf "$dir/current/bin/zell-mcp" "$bindir/zell-mcp"
-echo "installed $name in $dir (current -> $name); zell, zell-lsp and zell-mcp linked into $bindir"
-case ":$PATH:" in *":$bindir:"*) ;; *) echo "add $bindir to PATH:  export PATH=\"$bindir:\$PATH\"" ;; esac
-"$dir/current/bin/zell" doctor >/dev/null 2>&1 || echo "note: \`zell doctor\` reports a problem with the toolchain"
+# An earlier install here (VERSION marks it): drop what the archive brings,
+# so files removed upstream do not linger. Only then, so a --dir that is not
+# a zell root never loses its own bin/ or tools/.
+previous=""
+[ -f "$dir/VERSION" ] && previous=$(cat "$dir/VERSION")
+if [ -n "$previous" ]; then
+    rm -rf "$dir/bin" "$dir/std" "$dir/targets" "$dir/tools"
+fi
+$unpack < "$archive" | tar xf - -C "$dir" --strip-components 1
+version=$(cat "$dir/VERSION")
+# The versioned layout of earlier installers (<dir>/toolchain/zell-<ver>-<host>).
+if ls -d "$dir"/toolchain/zell-* >/dev/null 2>&1; then
+    rm -rf "$dir/toolchain"
+    echo "removed the old versioned toolchains in $dir/toolchain"
+fi
+if [ -n "$previous" ] && [ "$previous" != "$version" ]; then what="updated $previous -> $version"; else what="installed $version"; fi
+if [ -n "$bindir" ]; then
+    mkdir -p "$bindir"
+    for t in zell zell-lsp zell-mcp; do
+        [ -e "$dir/bin/$t" ] && ln -sf "$dir/bin/$t" "$bindir/$t"
+    done
+    echo "$what in $dir; zell, zell-lsp and zell-mcp linked into $bindir"
+    case ":$PATH:" in *":$bindir:"*) ;; *) echo "add $bindir to PATH:  export PATH=\"$bindir:\$PATH\"" ;; esac
+else
+    echo "$what in $dir"
+    case ":$PATH:" in *":$dir/bin:"*) ;; *) echo "add $dir/bin to PATH:  export PATH=\"$dir/bin:\$PATH\"" ;; esac
+fi
+"$dir/bin/zell" doctor >/dev/null 2>&1 || echo "note: \`zell doctor\` reports a problem with the toolchain"

@@ -425,12 +425,22 @@ macos-arm64|macos-amd64 --emit=obj` даёт Mach-O для всех 49 прим�
   (`{version}`, `{triple}`; `https://` — через curl, `http://` и `file://`
   — встроенно, путь без схемы — локальный архив).
 - `scripts/install.sh` (Linux/macOS: `curl … | sh`, `--version`,
-  `--dir`, `--bin`, `--from <архив>`, `$ZELL_DIST_URL`) распаковывает в
-  `~/.zell/toolchain/zell-<ver>-<host>/`, ставит ссылку `current` и
-  ссылки `zell`/`zell-lsp` в `~/.local/bin`; `scripts/install.ps1`
-  (Windows, `irm … | iex`; здесь не запускался) — в
-  `%USERPROFILE%\.zell\toolchain`, `bin\` в пользовательский `PATH`,
-  распаковка встроенным `tar.exe`.
+  `--dir`, `--bin`, `--from <архив>`, `$ZELL_DIST_URL`) распаковывает
+  архив без верхнего каталога прямо в `~/.zell` (`$ZELL_HOME`), один
+  корень, как `GOROOT` у Go: `bin/`, `std/`, `targets/`, `tools/`,
+  `VERSION`. Повторный запуск обновляет на месте: если там уже есть
+  `VERSION`, `bin`, `std`, `targets` и `tools` удаляются и
+  распаковываются заново, хранилище пакетов и прочее в `~/.zell`
+  остаётся. Ссылки `zell`/`zell-lsp`/`zell-mcp` кладутся в
+  `~/.local/bin` (`--bin ""` — без ссылок). `scripts/install.ps1`
+  (Windows, `irm … | iex`) делает то же в `%USERPROFILE%\.zell`,
+  `%USERPROFILE%\.zell\bin` в пользовательский `PATH`, распаковка
+  системным `%SystemRoot%\System32\tar.exe` (GNU tar из Git на `PATH`
+  читает `C:` как хост). Оба удаляют каталоги
+  `~/.zell/toolchain/zell-*` прежней раскладки по версиям. Компилятор
+  ищет `std/`, `targets/` и `bin/lld` относительно своего exe, так что
+  раскладка ему безразлична; `targets/` тулчейна совпадает с
+  `$ZELL_HOME/targets` для `zell target add`.
 - Проверено: архив распакован в чистый каталог, `env -i … ZELL_HOME=…
   bin/zell build hello.zl` берёт рантайм и `std/` из тулчейна (видно в
   `-v`), `zell target add windows-amd64 linux-amd64-musl` с
@@ -463,7 +473,7 @@ curl -fsSL https://raw.githubusercontent.com/zell-lang/zell/master/scripts/insta
 
 или скачивают архив со страницы релиза. Пока бинарники не подписаны, на
 macOS нужно снять карантин: `xattr -dr com.apple.quarantine
-~/.zell/toolchain/zell-0.1.0-rc.1-macos-arm64`. `zell target add` по
+~/.zell/bin`. `zell target add` по
 умолчанию ищет `…/download/v<CARGO_PKG_VERSION>/zell-runtime-<CARGO_PKG_VERSION>-…`,
 для кандидата задайте `ZELL_TARGETS_URL` (в самодостаточном архиве все
 рантаймы уже есть). Повторный запуск с тем же тегом докладывает активы

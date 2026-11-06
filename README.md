@@ -99,12 +99,16 @@ irm https://raw.githubusercontent.com/zell-lang/zell/master/scripts/install.ps1 
 
 `install.sh` downloads the archive for your host (from the GitHub release,
 or from `$ZELL_DIST_URL`, a directory of release files, or `--from
-<archive>`), checks its `.sha256`, unpacks it into
-`~/.zell/toolchain/zell-<version>-<host>/`, points `~/.zell/toolchain/current`
-at it and links `zell`, `zell-lsp` and `zell-mcp` into `~/.local/bin`
-(`--dir`, `--bin`, `$ZELL_BIN_DIR` change the places). `install.ps1` does
-the same under `%USERPROFILE%\.zell\toolchain` and adds `bin\` to the user
-`PATH`.
+<archive>`), checks its `.sha256` and unpacks it straight into `~/.zell`
+(`$ZELL_HOME`), one root like Go's `GOROOT`: `~/.zell/bin`, `std`,
+`targets`, `tools`, `VERSION`. Running it again updates in place: `bin`,
+`std`, `targets` and `tools` are replaced, the package store and the rest
+of `~/.zell` are kept. It links `zell`, `zell-lsp` and `zell-mcp` into
+`~/.local/bin` (`--dir`, `--bin`, `$ZELL_BIN_DIR` change the places;
+`--bin ""` links nothing, then put `~/.zell/bin` on `PATH`). `install.ps1`
+does the same in `%USERPROFILE%\.zell` and puts `%USERPROFILE%\.zell\bin`
+on the user `PATH`. Both remove the versioned `~/.zell/toolchain/zell-*`
+directories of earlier installers.
 
 **By hand**: download the archive and `SHA256SUMS`, check and unpack it,
 and put `bin/` on `PATH`:
@@ -120,7 +124,7 @@ zell doctor                                   # checks the linker and every targ
 them, remove the quarantine attribute from the unpacked directory:
 
 ```sh
-xattr -dr com.apple.quarantine ~/.zell/toolchain/zell-0.1.0-rc.1-macos-arm64
+xattr -dr com.apple.quarantine ~/.zell/bin
 ```
 
 Linux executables (glibc) run on any system with glibc 2.31 or newer

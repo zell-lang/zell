@@ -25,7 +25,7 @@ macOS deployment target 12.3 + libsqlite3.tbd, `--ld-path` in the clang
 fallback) and 7b9102e (`hosts=linux` input for a Linux-only release) are
 pushed but unverified by CI. The toolchain looks for `std/`, `targets/`
 and `bin/lld` relative to the real path of the `zell` executable, so it
-may live anywhere (`~/.zell/toolchain/...` with symlinks in `~/.local/bin`
+may live anywhere (`~/.zell/{bin,std,targets,tools}` with symlinks in `~/.local/bin`
 is what `install.sh` does; `--dir`/`--bin`, `ZELL_STD`, `ZELL_TARGETS`
 override; `zell doctor` checks a layout).
 
