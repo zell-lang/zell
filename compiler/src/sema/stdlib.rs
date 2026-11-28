@@ -168,7 +168,7 @@ impl<'a> super::Sema<'a> {
 /// They are top-level names like package roots, and reserved: user code
 /// and packages cannot declare a namespace under them.
 pub const STD_ROOTS: &[&str] = &[
-    "archive", "arena", "bytes", "cli", "cloud", "cmp", "collections", "compress", "crypto", "data", "database", "debug", "diag", "embed", "encoding", "errors", "expr", "fmt", "fs", "hash", "html", "io",
+    "archive", "arena", "bytes", "cli", "cmp", "collections", "compress", "crypto", "data", "database", "debug", "diag", "embed", "encoding", "errors", "expr", "fmt", "fs", "hash", "html", "io",
     "log", "maps", "math", "mime", "net", "os", "plugin", "process", "random", "reflect", "regex", "runtime", "slices", "strconv", "strings", "sync", "task", "testing", "text", "thread", "time",
     "unicode", "unsafe", "uuid",
 ];
@@ -275,12 +275,7 @@ pub const NAMESPACES: &[&str] = &[
     "crypto.kdf",
     "crypto.password",
     // <<< tier 3 stdlib
-    // >>> tier 3b stdlib (docs/STDLIB.md level 3b: infrastructure clients)
     "data",
-    "cloud",
-    "cloud.s3",
-    "cloud.blob",
-    // <<< tier 3b stdlib
     // tier 0/1 stdlib (docs/STDLIB.md)
     "slices",
     "maps",
@@ -614,13 +609,6 @@ pub const CONSTS: &[(&str, &str, StdConst)] = &[
     ("database.sql", "PlaceholderQuestion", StdConst::Int(0)),
     ("database.sql", "PlaceholderDollar", StdConst::Int(1)),
     // <<< tier 3 stdlib constants
-    // >>> tier 3b stdlib constants (runtime/src/std_infra.c)
-    ("cloud.s3", "ErrNoSuchKey", StdConst::Error("zell_cloud_s3_err_no_such_key")),
-    ("cloud.s3", "ErrNoSuchBucket", StdConst::Error("zell_cloud_s3_err_no_such_bucket")),
-    ("cloud.s3", "ErrAccessDenied", StdConst::Error("zell_cloud_s3_err_access_denied")),
-    ("cloud.s3", "ErrPreconditionFailed", StdConst::Error("zell_cloud_s3_err_precondition")),
-    ("cloud.blob", "ErrNotFound", StdConst::Error("zell_cloud_blob_err_not_found")),
-    // <<< tier 3b stdlib constants
     ("io", "EOF", StdConst::Error("zell_io_err_eof")),
     ("io", "SeekStart", StdConst::Int(0)),
     ("io", "SeekCurrent", StdConst::Int(1)),
@@ -1208,9 +1196,6 @@ pub const FUNCS: &[StdFunc] = &[
     // compress.brotli decoder (std_brotli.c)
     f!("compress", "rtBrotliDecode", "[]byte", "[]byte!", "zell_compress_rt_brotli_decode"),
     // <<< tier 3 stdlib externs
-    // >>> tier 3b stdlib externs (runtime/src/std_infra.c, ABI.md section 24)
-    f!("data", "rtAppend", "[]byte, []byte", "[]byte", "zell_data_rt_append"),
-    // <<< tier 3b stdlib externs
     // math.big limb arithmetic (std_math_big.c)
     f!("math.big", "rtAdd", "[]uint32, []uint32", "[]uint32", "zell_math_big_rt_add"),
     f!("math.big", "rtSub", "[]uint32, []uint32", "[]uint32", "zell_math_big_rt_sub"),

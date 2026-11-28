@@ -384,8 +384,6 @@ pub const CONST_DOCS: &[(&str, &str)] = &[
     ("database.sql.ErrTxDone", "ErrTxDone is returned by operations on a committed or rolled-back transaction."),
     ("database.sql.ErrConnDone", "ErrConnDone is returned by operations on a closed connection."),
     ("database.sql.Placeholder*", "Placeholder style of a driver: `?` or `$1`."),
-    ("cloud.s3.Err*", "Sentinel S3 error mapped from the service error code (`errors.Is`)."),
-    ("cloud.blob.ErrNotFound", "ErrNotFound is returned for a missing object in any blob store."),
     ("compress.*", "Compression level (0-9, -1 for the default)."),
     ("io.EOF", "EOF is returned by Read when no more input is available."),
     ("io.Seek*", "Whence value of Seek: relative to the start, the current offset or the end."),

@@ -126,8 +126,8 @@
 |---|---|---|---|
 | `go-redis` | пакет `github.com/zell-lang/redis` (был `data.redis`) | ✅ есть, вынесен из stdlib 2026-11-28 |
 | `sarama`/`franz-go` | пакет `github.com/zell-lang/kafka` (был `data.kafka`) | ✅ есть, вынесен из stdlib 2026-11-28 |
-| `aws-sdk-go` S3 | `cloud.s3` | ✅ есть (SigV4 заголовками и presigned URL — векторы набора AWS и документации S3, сверено с botocore; `Config{Endpoint, Region, AccessKey, SecretKey, SessionToken, PathStyle}` для AWS/MinIO/R2/GCS; Put/Get (поток, диапазон)/Head/Delete/DeleteObjects, `ListObjectsV2` и итератор `List`, `CopyObject`, бакеты, multipart `Upload` с параллельными частями и abort, `Presign`, `s3.Error` + `ErrNoSuchKey/NoSuchBucket/AccessDenied/PreconditionFailed`, повторы 5xx/SlowDown; учётные данные: env, `~/.aws/credentials`, IMDSv2. Проверено на MinIO; spec-тест против S3-сервера на Zell, проверяющего подписи; тела запросов в памяти — потоковой загрузки одним PUT нет, только multipart) | SigV4, Get/Put/Delete/List, multipart upload с параллельными частями, presigned URLs, потоковые тела, совместимо с MinIO/R2/GCS-S3 |
-| `minio-go`, `gocloud blob` | `cloud.blob` (абстракция над s3/fs) | ✅ есть (`Bucket`: Write/Read/Delete/Exists/Attributes/List/Copy/SignedURL; `OpenS3`, `OpenDir` с атомарной записью и защитой от `..`, `Open("s3://…"/"file://…")`, `blob.ErrNotFound`) | единый интерфейс для S3 и локальной ФС |
+| `aws-sdk-go` S3 | пакет `github.com/zell-lang/s3` (был `cloud.s3`) | ✅ есть, вынесен из stdlib 2026-11-28 |
+| `minio-go`, `gocloud blob` | пакет `github.com/zell-lang/blob` (был `cloud.blob`) | ✅ есть, вынесен из stdlib 2026-11-28 |
 
 ## Уровень 4 — фреймворк (`docs/FRAMEWORK.md`)
 

@@ -15,8 +15,8 @@ yet; `data` is plain library code (no compiler support), ready to move.
 | `migrate` | schema migration tool (executable) | `std/data/data_migrate.zl` |
 | `redis` | Redis client | moved 2026-11-28 (was `std/data/redis`) |
 | `kafka` | Kafka client | moved 2026-11-28 (was `std/data/kafka`) |
-| `s3` | S3 client | `std/cloud/s3` |
-| `blob` | blob storage abstraction | `std/cloud/blob` |
+| `s3` | S3 client | moved 2026-11-28 (was `std/cloud/s3`) |
+| `blob` | blob storage abstraction | moved 2026-11-28 (was `std/cloud/blob`) |
 | `template` | text templates | `std/text/template` |
 | `web` | routing, DI, middleware, binding, OpenAPI | moved 2026-11-28 (from the tag `web-in-tree`) |
 

@@ -11,9 +11,9 @@
 //! `os` files, `os.signal`, `os.user`, `process`, more `collections`, `sync`,
 //! `cli`, `testing`, `embed`), and the tier 3 modules (`database.sql`
 //! with the `postgres` and `sqlite` drivers, `net.mail`,
-//! `crypto.kdf/password`, RSA key generation), and the tier 3b
-//! infrastructure clients (`cloud.s3`,
-//! `cloud.blob`; C helpers in `runtime/src/std_infra.c`). The sources live in `sema/stdlib_src/*.zl`; like
+//! `crypto.kdf/password`, RSA key generation) (the tier 3b infrastructure
+//! clients are packages now: github.com/zell-lang/redis, /kafka, /s3,
+//! /blob). The sources live in `sema/stdlib_src/*.zl`; like
 //! `collections` ([`super::collections`]) they are parsed once per
 //! process and registered as stdlib templates, so only what a program uses
 //! is instantiated, checked and compiled.
@@ -104,11 +104,6 @@ pub(crate) const MODULES: &[(&str, &str, &str)] = &[
     ("net.mail", "mail.zl", include_str!("stdlib_src/mail.zl")),
     ("compress.brotli", "brotli.zl", include_str!("stdlib_src/brotli.zl")),
     // <<< tier 3 stdlib
-    // >>> tier 3b stdlib (docs/STDLIB.md level 3b: infrastructure clients)
-    ("cloud.s3", "s3.zl", include_str!("stdlib_src/s3.zl")),
-    ("cloud.s3", "s3_multi.zl", include_str!("stdlib_src/s3_multi.zl")),
-    ("cloud.blob", "blob.zl", include_str!("stdlib_src/blob.zl")),
-    // <<< tier 3b stdlib
     ("encoding.json", "json_schema.zl", include_str!("stdlib_src/json_schema.zl")),
     // >>> data (docs/FRAMEWORK.md section 3)
     ("data", "data.zl", include_str!("stdlib_src/data.zl")),
