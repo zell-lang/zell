@@ -2,7 +2,7 @@
  * time for std_sqlite.c (see sqlite_dyn.h). */
 #include "platform.h"
 
-#if defined(_WIN32) && !(defined(__has_include) && __has_include(<sqlite3.h>))
+#if defined(_WIN32)  /* always bound at run time, even when <sqlite3.h> is present (#4) */
 
 #define ZELL_SQLITE_NO_MACROS 1
 #include "sqlite_dyn.h"

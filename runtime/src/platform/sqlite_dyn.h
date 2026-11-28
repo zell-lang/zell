@@ -4,8 +4,10 @@
  * SQLite build Windows itself uses); a sqlite3.dll next to the program or
  * on PATH is tried first, so an application can bring a newer one.
  *
- * Included by std_sqlite.c after its <sqlite3.h> probe. When the probe
- * failed and the target is Windows, this header declares the subset of the
+ * Included by std_sqlite.c after its <sqlite3.h> probe. On Windows, whatever
+ * the probe found (#4: a build host with MSYS2's sqlite3 headers must not
+ * make every database.sql program need an import library the toolchain does
+ * not have), this header declares the subset of the
  * SQLite C API that std_sqlite.c uses as function pointers (same names via
  * macros), defines ZELL_HAVE_SQLITE and ZELL_SQLITE_DYNAMIC, and
  * zell__sqlite_load() binds them (false: no DLL, rtAvailable() is false
@@ -16,12 +18,14 @@
 #ifndef ZELL_SQLITE_DYN_H
 #define ZELL_SQLITE_DYN_H
 
-#if !defined(ZELL_HAVE_SQLITE) && defined(_WIN32)
+#if defined(_WIN32)
 
 #include <stdbool.h>
 #include <stdint.h>
 
+#ifndef ZELL_HAVE_SQLITE
 #define ZELL_HAVE_SQLITE 1
+#endif
 #define ZELL_SQLITE_DYNAMIC 1
 
 typedef struct sqlite3 sqlite3;
