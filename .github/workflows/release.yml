@@ -141,7 +141,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.meta.outputs.ref }}
-      - name: LLVM (clang-18 and the LLVM 18 tools for the bundle)
+      - name: LLVM 23 (clang-23 and the LLVM 23 tools for the bundle)
         run: sudo ./scripts/setup.sh
       - name: Cache of the pinned downloads
         uses: actions/cache@v4
@@ -168,11 +168,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.meta.outputs.ref }}
-      - name: LLVM 18
-        run: brew install llvm@18
+      - name: LLVM 23
+        run: brew install llvm
       - name: Link inputs (runtimes built against the SDK)
         run: |
-          export CLANG="$(brew --prefix llvm@18)/bin/clang"
+          export CLANG="$(brew --prefix llvm)/bin/clang"
           ./scripts/bundle-targets.sh --prebuilt aarch64-apple-darwin x86_64-apple-darwin
           ./scripts/bundle-targets.sh --check-darwin-tbd
           cat build/targets/*/BUNDLE
@@ -198,10 +198,10 @@ jobs:
       - name: LLVM 23 (Linux)
         if: runner.os == 'Linux'
         run: sudo ./scripts/setup.sh && echo "LLVM_SYS_231_PREFIX=/usr/lib/llvm-23" >> "$GITHUB_ENV"
-      - name: LLVM 23 (macOS; llvm@18 only for bin/lld)
+      - name: LLVM 23 (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install llvm@18 lld zstd
+          brew install llvm lld zstd
           ./scripts/macos-llvm.sh
       # rustup is preinstalled on the hosted runners; retried, since the
       # download of the toolchain sometimes fails on a DNS error.
@@ -231,15 +231,15 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/lld
-          key: lld-18-${{ matrix.os }}-${{ hashFiles('scripts/build-lld.sh', 'scripts/lld/lld-main.cpp') }}
+          key: lld-23-${{ matrix.os }}-${{ hashFiles('scripts/build-lld.sh', 'scripts/lld/lld-main.cpp') }}
       - name: bin/lld
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
-            sudo apt-get install -y liblld-18-dev libzstd-dev zlib1g-dev libncurses-dev
+            sudo apt-get install -y libzstd-dev zlib1g-dev libncurses-dev
             ./scripts/build-lld.sh --prebuilt
           else
             brew install ninja
-            [ -x build/lld/lld ] || LLVM_CONFIG="$(brew --prefix llvm@18)/bin/llvm-config" ./scripts/build-lld.sh --prebuilt
+            [ -x build/lld/lld ] || LLVM_CONFIG="$(brew --prefix llvm)/bin/llvm-config" LLD_PREFIX="$(brew --prefix lld)" ./scripts/build-lld.sh --prebuilt
           fi
       - name: Compiler (release)
         run: |

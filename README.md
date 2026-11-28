@@ -202,7 +202,7 @@ the bundled lld and link inputs come from `scripts/bundle-targets.sh`):
 
 ```sh
 git clone https://github.com/zell-lang/zell && cd zell
-./scripts/setup.sh                    # Ubuntu 24.04: LLVM 23 from apt.llvm.org (+ LLVM 18 for the bundle scripts; run as root)
+./scripts/setup.sh                    # Ubuntu 24.04: LLVM 23 from apt.llvm.org (compiler, runtime, bundle scripts; run as root)
 make -C runtime                       # the C runtime (libzell_rt.a)
 cargo build --release                 # target/release/zell, zell-lsp and zell-mcp
 export PATH="$PWD/target/release:$PATH"

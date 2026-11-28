@@ -25,7 +25,7 @@ and every change must match it or update it.
 ## Build and test
 
 ```sh
-./scripts/setup.sh                 # once: LLVM 23 (apt.llvm.org), clang, lld (Ubuntu); the bundle scripts still use LLVM 18, being moved to 23
+./scripts/setup.sh                 # once: LLVM 23 (apt.llvm.org): compiler, runtime and bundle scripts; clang, lld (Ubuntu)
 make -C runtime && make -C runtime test     # C runtime (-Werror), `make asan` for sanitizers
 SCALE=small scripts/tsan-run.sh benchmarks/channel_pingpong/main.zl  # Zell program + runtime under TSan (docs/TOOLING.md)
 make -C runtime CROSS=x86_64-w64-mingw32 test-wine  # Windows runtime (mingw-w64, -Werror) + C tests under wine

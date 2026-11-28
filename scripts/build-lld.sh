@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds bin/lld of the self-contained toolchain (docs/PLATFORMS.md,
 # "Дистрибутив"): one multi-flavour lld (ELF, COFF/MinGW, Mach-O) that
-# depends on nothing but the OS's C library, from LLVM 18.
+# depends on nothing but the OS's C library, from LLVM 23 (the version the
+# compiler links).
 #
 #   scripts/build-lld.sh [--out DIR] [--prebuilt [URL]] [--print-key]
 #                                           -> DIR/lld (default build/lld/)
@@ -9,7 +10,7 @@
 # --prebuilt [URL]: first try the output of .github/workflows/inputs.yml: the
 #   release `toolchain-inputs` (URL default
 #   https://github.com/zell-lang/zell/releases/download/toolchain-inputs, or
-#   $ZELL_INPUTS_URL; http(s):// or file://) holds lld-18-<host>-<key>.tar.xz
+#   $ZELL_INPUTS_URL; http(s):// or file://) holds lld-23-<host>-<key>.tar.xz
 #   (+ .sha256; host: linux-amd64, linux-arm64, macos-arm64, macos-amd64,
 #   windows-amd64, as in package-toolchain.sh) with just lld[.exe]. It is
 #   verified (a mismatch is an error), unpacked into DIR and checked by running
@@ -20,14 +21,16 @@
 #
 # How, in order:
 #   1. $LLD_BINARY: an existing self-contained lld to copy (Windows: lld.exe of
-#      the official clang+llvm-18.1.8-x86_64-pc-windows-msvc tarball, linked
+#      the official clang+llvm-23.1.6-x86_64-pc-windows-msvc tarball, linked
 #      with the MSVC runtime that package-toolchain.sh ships next to it).
-#   2. The static lld and LLVM libraries of an installed LLVM 18 ($LLVM_CONFIG,
-#      llvm-config-18 or llvm-config: Ubuntu's llvm-18-dev + liblld-18-dev,
-#      Homebrew's llvm@18): scripts/lld/lld-main.cpp (lld's own driver
+#   2. The static lld and LLVM libraries of an installed LLVM 23 ($LLVM_CONFIG,
+#      llvm-config-23 or llvm-config: apt.llvm.org's llvm-23-dev +
+#      liblld-23-dev, Homebrew's llvm + lld); $LLD_PREFIX is where lld's own
+#      lib/liblld*.a and include/lld are when they are not in LLVM's prefix
+#      (Homebrew: LLD_PREFIX=$(brew --prefix lld)): scripts/lld/lld-main.cpp (lld's own driver
 #      reduced to its four flavours) linked statically, libstdc++/zlib/zstd/
 #      terminfo included, the backends other than X86 and AArch64 left out.
-#   3. Otherwise lld built from the llvm-project 18.1.8 sources (cmake +
+#   3. Otherwise lld built from the llvm-project 23.1.6 sources (cmake +
 #      ninja, X86 and AArch64 only, no zlib/zstd/libxml2/terminfo): slow
 #      (30-60 minutes), meant for a cached CI step on hosts without (2).
 set -eu
@@ -66,7 +69,7 @@ if [ "$prebuilt" = yes ]; then
         MINGW*-x86_64|MSYS*-x86_64) host=windows-amd64 ;;
         *) host="" ;;
     esac
-    asset=lld-18-$host-$(lld_key).tar.xz
+    asset=lld-23-$host-$(lld_key).tar.xz
     pdir=$root/build/prebuilt-lld
     rm -rf "$pdir"; mkdir -p "$pdir"
     if [ -z "$host" ]; then
@@ -94,11 +97,14 @@ if [ -n "${LLD_BINARY:-}" ]; then
     exit 0
 fi
 
-LC=${LLVM_CONFIG:-$(command -v llvm-config-18 || command -v llvm-config || true)}
-if [ -n "$LC" ] && [ -f "$("$LC" --libdir)/liblldELF.a" ]; then
+LC=${LLVM_CONFIG:-$(command -v llvm-config-23 || command -v llvm-config || true)}
+lldlib=${LLD_PREFIX:+$LLD_PREFIX/lib}
+[ -n "$LC" ] && [ -z "$lldlib" ] && lldlib=$("$LC" --libdir)
+if [ -n "$LC" ] && [ -f "$lldlib/liblldELF.a" ]; then
     libdir=$("$LC" --libdir)
+    lldinc=${LLD_PREFIX:+-I$LLD_PREFIX/include}
     CXX=${CXX:-$("$LC" --bindir)/clang++}
-    [ -x "$CXX" ] || CXX=$(command -v clang++-18 || command -v clang++ || command -v c++)
+    [ -x "$CXX" ] || CXX=$(command -v clang++-23 || command -v clang++ || command -v c++)
     stubs=""
     for t in $("$LC" --targets-built); do
         case "$t" in X86|AArch64) ;; *) stubs="$stubs ZELL_STUB_TARGET($t)" ;; esac
@@ -120,15 +126,15 @@ if [ -n "$LC" ] && [ -f "$("$LC" --libdir)/liblldELF.a" ]; then
     # static archives by full path, no -L of LLVM's lib directory: Homebrew's
     # holds a libc++.dylib (re-exporting its libunwind) that would shadow the OS's
     # shellcheck disable=SC2086
-    "$CXX" -O2 -std=c++17 $("$LC" --cxxflags) "-DZELL_LLD_STUB_TARGETS=$stubs" \
+    "$CXX" -O2 -std=c++17 $("$LC" --cxxflags) $lldinc "-DZELL_LLD_STUB_TARGETS=$stubs" \
         "$root/scripts/lld/lld-main.cpp" -o "$dst" \
-        "$libdir/liblldMinGW.a" "$libdir/liblldCOFF.a" "$libdir/liblldELF.a" "$libdir/liblldMachO.a" "$libdir/liblldCommon.a" \
+        "$lldlib/liblldMinGW.a" "$lldlib/liblldCOFF.a" "$lldlib/liblldELF.a" "$lldlib/liblldMachO.a" "$lldlib/liblldCommon.a" \
         $("$LC" --link-static --libfiles all) $static $sys
     strip "$dst" 2>/dev/null || true
 else
     # 3. from source
-    v=18.1.8
-    sha=0b58557a6d32ceee97c8d533a59b9212d87e0fc4d2833924eb6c611247db2f2a
+    v=23.1.6
+    sha=d3b86ab29cfb4445a6652e5c2642ccc75e04e38084dde3701d323320f35a31da
     src=$root/build/lld-src
     mkdir -p "$src"
     tarball=$src/llvm-project-$v.src.tar.xz
@@ -142,7 +148,7 @@ else
     b=$src/build
     cmake -G Ninja -S "$src/llvm-project-$v.src/llvm" -B "$b" -DCMAKE_BUILD_TYPE=Release \
         -DLLVM_ENABLE_PROJECTS=lld -DLLVM_TARGETS_TO_BUILD="X86;AArch64" \
-        -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF -DLLVM_ENABLE_TERMINFO=OFF \
+        -DLLVM_ENABLE_ZLIB=OFF -DLLVM_ENABLE_ZSTD=OFF -DLLVM_ENABLE_LIBXML2=OFF \
         -DLLVM_INCLUDE_TESTS=OFF -DLLVM_INCLUDE_BENCHMARKS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF -DLLVM_ENABLE_BINDINGS=OFF \
         -DLLVM_BUILD_TOOLS=OFF -DLLVM_STATIC_LINK_CXX_STDLIB=ON
     ninja -C "$b" lld

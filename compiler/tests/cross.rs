@@ -57,7 +57,7 @@ fn windows_unavailable() -> Option<String> {
             if !Path::new("/usr/x86_64-w64-mingw32/include/windows.h").is_file() && !ok("x86_64-w64-mingw32-gcc", &["--version"]) {
                 return Some("mingw-w64 is not installed".into());
             }
-            if !ok("clang", &["--version"]) && !ok("clang-18", &["--version"]) {
+            if !ok("clang", &["--version"]) && !ok("clang-23", &["--version"]) {
                 return Some("clang is not installed".into());
             }
             if !ok("wine", &["--version"]) {

@@ -120,7 +120,7 @@ Mach-O; запуск на Mac — шаг `smoke` в `.github/workflows/release.y
 ## Текущее состояние
 
 Что работает на каждой платформе и **как это проверено** (здесь — Linux
-x86-64 с clang-18, mingw-w64, Wine 9.0, qemu-user 8, musl-tools; macOS и
+x86-64 с clang-23, mingw-w64, Wine 9.0, qemu-user 8, musl-tools; macOS и
 настоящего Windows нет):
 
 | Платформа | Рантайм (C-тесты) | Примеры (`.out` байт-в-байт) | Как проверено |
@@ -523,7 +523,7 @@ zell-<версия>-<хост>/
   targets/SOURCES.sha256                      URL и sha256 всех скачанных входов
   targets/<triple>/BUNDLE                     что это за каталог (читает `zell doctor`)
   targets/<triple>/libzell_rt.a               рантайм, собранный под цель, без отладочной информации
-  targets/<triple>/libclang_rt.builtins.a     compiler-rt 18.1.8 (__udivti3, LSE-атомики arm64, ___chkstk_ms…)
+  targets/<triple>/libclang_rt.builtins.a     compiler-rt 23.1.6 (__udivti3, LSE-атомики arm64, ___chkstk_ms…)
   targets/{x86_64,aarch64}-unknown-linux-gnu/ Scrt1.o crti.o crtn.o crtbeginS.o crtendS.o libc_nonshared.a,
                                               заглушки libc.so libm.so libpthread.so libdl.so librt.so libutil.so
                                               ld-linux-*.so.*, libsqlite3.so
@@ -543,7 +543,7 @@ zell-<версия>-<хост>/
 
 Сборка входов медленная и почти не меняется: скачивание ~10 пакетов
 (Ubuntu, mingw-w64, исходники musl и compiler-rt), сборка musl и
-compiler-rt, сборка lld из LLVM 18. Поэтому ручной workflow
+compiler-rt, сборка lld из LLVM 23. Поэтому ручной workflow
 `.github/workflows/inputs.yml` (`gh workflow run inputs.yml`) собирает их
 один раз и кладёт в GitHub Release `toolchain-inputs` (тег
 `toolchain-inputs`, pre-release, чтобы не стать `releases/latest`).
@@ -561,7 +561,7 @@ compiler-rt — почти никогда и собираются долго.
   `targets-runtime-macos-<rkey>.tar.xz` — `libzell_rt.a`, `libSystem.tbd`,
   `libsqlite3.tbd` и `BUNDLE` apple-darwin целей (`libSystem.tbd` выведен
   из символов рантайма и проверен против SDK);
-- `lld-18-<хост>-<lldkey>.tar.xz` — `bin/lld` для linux-amd64,
+- `lld-23-<хост>-<lldkey>.tar.xz` — `bin/lld` для linux-amd64,
   linux-arm64, macos-arm64, macos-amd64, windows-amd64;
 - `.sha256` рядом с каждым архивом.
 
@@ -713,19 +713,19 @@ lookups» 67 → 47 мс (Go 43), `strings` 35 → 32 мс, `map` без изм�
   SDK. Рантайм на Linux собирается против `runtime/stub-sdk/macos`
   (`STUBSDK=yes`; на x86_64 — с `$INODE64`-вариантами `stat`/`dirent`), в
   релизе — на Mac против настоящего SDK (джоб `targets-macos`).
-- **compiler-rt 18.1.8 builtins** собираются из исходников под каждую
+- **compiler-rt 23.1.6 builtins** собираются из исходников под каждую
   цель (список файлов как у CMake: generic, TF, x86 80-bit, `lse.S` по
   операциям/размерам/моделям для outline-атомиков arm64 Linux, `chkstk.S`
   для Windows), плюс `crtbegin`/`crtend` для ELF.
 
 `bin/lld` (`scripts/build-lld.sh`): Linux и macOS — драйвер lld
 (`scripts/lld/lld-main.cpp`, четыре flavour) статически слинкованный со
-статическими библиотеками LLVM 18 и lld дистрибутива (`liblld-18-dev`,
-Homebrew `llvm@18`), из бэкендов — только X86 и AArch64, без libxml2
+статическими библиотеками LLVM 23 и lld (apt.llvm.org `liblld-23-dev`,
+Homebrew `llvm` + `lld` через `LLD_PREFIX`), из бэкендов — только X86 и AArch64, без libxml2
 (слияние манифестов Windows не поддерживается), libstdc++/zlib/zstd/
 terminfo внутри: зависит только от libc. Если статических библиотек нет —
-сборка lld из `llvm-project-18.1.8.src.tar.xz` (кэшируется в CI).
-Windows — `lld.exe` официального `clang+llvm-18.1.8-x86_64-pc-windows-msvc`
+сборка lld из `llvm-project-23.1.6.src.tar.xz` (кэшируется в CI).
+Windows — `lld.exe` официального `clang+llvm-23.1.4-x86_64-pc-windows-msvc`
 рядом с `vcruntime140.dll`/`msvcp140.dll`. Сами `zell`/`zell-lsp` хоста
 собраны на Ubuntu 24.04 и требуют glibc ≥ 2.39 на машине разработчика
 (это пол тулчейна, не программ, которые он собирает).

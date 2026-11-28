@@ -518,7 +518,7 @@ impl Drop for Dap {
 fn lldb_dap_launch_shows_formatted_locals() {
     // Found on PATH, not run: `lldb-dap --version` waits for a DAP client.
     let on_path = |n: &str| std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join(n)).find(|c| c.is_file()));
-    let found = ["lldb-dap", "lldb-dap-18", "lldb-vscode", "lldb-vscode-18"].iter().find_map(|n| on_path(n)).or_else(|| Some(PathBuf::from("/usr/lib/llvm-18/bin/lldb-dap")).filter(|p| p.is_file()));
+    let found = ["lldb-dap", "lldb-dap-23", "lldb-vscode"].iter().find_map(|n| on_path(n)).or_else(|| Some(PathBuf::from("/usr/lib/llvm-23/bin/lldb-dap")).filter(|p| p.is_file()));
     let Some(dap) = found.map(|p| p.to_string_lossy().to_string()) else {
         eprintln!("skipped: lldb-dap is not installed");
         return;

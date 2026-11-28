@@ -13,7 +13,7 @@
 #   targets-runtime-macos-<rkey>.tar.xz    libzell_rt.a, libSystem.tbd, libsqlite3.tbd and BUNDLE of the
 #                                          two apple-darwin triples (built against the real SDK, the
 #                                          .tbd checked)
-#   lld-18-<host>-<lldkey>.tar.xz          bin/lld of each host (scripts/build-lld.sh)
+#   lld-23-<host>-<lldkey>.tar.xz          bin/lld of each host (scripts/build-lld.sh)
 #   *.sha256                               next to every archive (verified by --prebuilt)
 # (scripts/bundle-targets.sh header: unpacked over each other, the two layers
 # are the complete directory `zell doctor` expects.)
@@ -62,7 +62,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: LLVM 18
+      - name: LLVM 23
         run: sudo ./scripts/setup.sh
       - name: Cache of the pinned downloads
         uses: actions/cache@v4
@@ -94,7 +94,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: LLVM 18
+      - name: LLVM 23
         run: sudo ./scripts/setup.sh
       - name: Cache of the pinned downloads
         uses: actions/cache@v4
@@ -127,11 +127,11 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
-      - name: LLVM 18
-        run: brew install llvm@18
+      - name: LLVM 23
+        run: brew install llvm
       - name: Link inputs (compiler-rt built against the SDK)
         run: |
-          export CLANG="$(brew --prefix llvm@18)/bin/clang"
+          export CLANG="$(brew --prefix llvm)/bin/clang"
           ./scripts/bundle-targets.sh --layer external aarch64-apple-darwin x86_64-apple-darwin
           ls -l build/targets/*
       - name: Pack
@@ -153,11 +153,11 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
-      - name: LLVM 18
-        run: brew install llvm@18
+      - name: LLVM 23
+        run: brew install llvm
       - name: Runtimes built against the SDK, libSystem.tbd
         run: |
-          export CLANG="$(brew --prefix llvm@18)/bin/clang"
+          export CLANG="$(brew --prefix llvm)/bin/clang"
           ./scripts/bundle-targets.sh --layer runtime aarch64-apple-darwin x86_64-apple-darwin
           ./scripts/bundle-targets.sh --check-darwin-tbd
           cat build/targets/*/BUNDLE
@@ -192,22 +192,22 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: LLVM 18, static lld libraries (Linux)
+      - name: LLVM 23, static lld libraries (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo ./scripts/setup.sh
-          sudo apt-get install -y liblld-18-dev libzstd-dev zlib1g-dev libncurses-dev xz-utils
-      - name: LLVM 18, static lld libraries (macOS)
+          sudo apt-get install -y libzstd-dev zlib1g-dev libncurses-dev xz-utils
+      - name: LLVM 23, static lld libraries (macOS)
         if: runner.os == 'macOS'
-        run: brew install llvm@18 ninja zstd
+        run: brew install llvm lld ninja zstd
       - name: bin/lld
         run: |
-          if [ "$RUNNER_OS" = macOS ]; then export LLVM_CONFIG="$(brew --prefix llvm@18)/bin/llvm-config"; fi
+          if [ "$RUNNER_OS" = macOS ]; then export LLVM_CONFIG="$(brew --prefix llvm)/bin/llvm-config" LLD_PREFIX="$(brew --prefix lld)"; fi
           ./scripts/build-lld.sh
       - name: Pack
         run: |
           key=$(./scripts/build-lld.sh --print-key)
-          name="lld-18-${{ matrix.host }}-$key.tar.xz"
+          name="lld-23-${{ matrix.host }}-$key.tar.xz"
           mkdir -p out
           tar cJf "out/$name" -C build/lld lld
           (cd out && if command -v sha256sum >/dev/null; then sha256sum "$name"; else shasum -a 256 "$name"; fi > "$name.sha256")
@@ -232,13 +232,14 @@ jobs:
           msystem: MINGW64
           update: true
           install: xz
-      # the official LLVM 18.1.8 lld.exe, as in release.yml (bin/lld.exe of
-      # the Windows host archive)
-      - name: lld.exe of the official LLVM 18.1.8 build
+      # the official LLVM 23 lld.exe, the version scripts/windows/llvm.ps1
+      # gives the compiler and release.yml ships (bin/lld.exe of the Windows
+      # host archive)
+      - name: lld.exe of the official LLVM 23.1.4 build
         shell: pwsh
         run: |
-          $name = "clang+llvm-18.1.8-x86_64-pc-windows-msvc"
-          Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-18.1.8/$name.tar.xz" -OutFile "$env:RUNNER_TEMP\llvm.tar.xz"
+          $name = "clang+llvm-23.1.4-x86_64-pc-windows-msvc"
+          Invoke-WebRequest "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.4/$name.tar.xz" -OutFile "$env:RUNNER_TEMP\llvm.tar.xz"
           tar -xf "$env:RUNNER_TEMP\llvm.tar.xz" -C "$env:RUNNER_TEMP" "$name/bin/lld.exe"
           if ($LASTEXITCODE -ne 0) { throw "extracting lld.exe failed" }
           "LLD_BINARY=$env:RUNNER_TEMP\$name\bin\lld.exe" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
@@ -247,7 +248,7 @@ jobs:
       - name: Pack
         run: |
           key=$(./scripts/build-lld.sh --print-key)
-          name="lld-18-windows-amd64-$key.tar.xz"
+          name="lld-23-windows-amd64-$key.tar.xz"
           mkdir -p out
           tar cJf "out/$name" -C build/lld lld.exe
           (cd out && sha256sum "$name" > "$name.sha256")

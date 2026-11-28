@@ -35,7 +35,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: Toolchain (LLVM 23 for the compiler, LLVM 18 for the bundle; clang, lld)
+      - name: Toolchain (LLVM 23 for the compiler, runtime and bundle; clang, lld)
         run: sudo ./scripts/setup.sh && echo "LLVM_SYS_231_PREFIX=/usr/lib/llvm-23" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
@@ -181,7 +181,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Toolchain (LLVM 23 and 18, mingw-w64, Wine, aarch64 gcc + QEMU, musl)
+      - name: Toolchain (LLVM 23, mingw-w64, Wine, aarch64 gcc + QEMU, musl)
         run: |
           sudo ./scripts/setup.sh
           echo "LLVM_SYS_231_PREFIX=/usr/lib/llvm-23" >> "$GITHUB_ENV"

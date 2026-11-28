@@ -411,7 +411,7 @@ pub fn lld_command(lld: &Lld, t: &Target, dir: &Path, objs: &[PathBuf], rt: &Pat
 }
 
 /// The clang option that makes it link with lld of flavour `f`: the full
-/// path (`--ld-path=`) of the lld [`find_lld`] found (`ld.lld-18` on PATH is
+/// path (`--ld-path=`) of the lld [`find_lld`] found (`ld.lld-23` on PATH is
 /// not something `-fuse-ld=lld` finds), or `None` without one.
 fn clang_lld_arg(f: Flavor) -> Option<String> {
     let lld = find_lld()?;
@@ -655,9 +655,9 @@ mod tests {
 
     #[test]
     fn flavour_named_binaries() {
-        let l = Lld { program: PathBuf::from("/usr/bin/ld.lld-18"), multi: false };
+        let l = Lld { program: PathBuf::from("/usr/bin/ld.lld-23"), multi: false };
         assert_eq!(Path::new(l.command(Flavor::Gnu).get_program()), l.program);
-        assert_eq!(Path::new(l.command(Flavor::Darwin).get_program()), l.program.with_file_name("ld64.lld-18"));
-        assert_eq!(l.elf_program().as_deref(), Some(Path::new("/usr/bin/ld.lld-18")));
+        assert_eq!(Path::new(l.command(Flavor::Darwin).get_program()), l.program.with_file_name("ld64.lld-23"));
+        assert_eq!(l.elf_program().as_deref(), Some(Path::new("/usr/bin/ld.lld-23")));
     }
 }

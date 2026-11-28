@@ -56,7 +56,7 @@
 #   triple...    a subset of the targets (default: all tier-1/2 targets)
 #
 # Needs (on the Linux machine that builds the bundle, CI or a developer box):
-# clang 18 and the LLVM 18 tools (llvm-ar, llvm-readelf, llvm-strip), ld.lld,
+# clang 23 and the LLVM 23 tools (llvm-ar, llvm-readelf, llvm-strip), ld.lld,
 # make, dpkg-deb (or ar + tar with zstd), xz, sha256sum, curl. The output is
 # the same on every host: package-toolchain.sh copies it into each archive.
 set -eu
@@ -181,7 +181,7 @@ GLIBC_VERSION=2.31
 MUSL_VERSION=1.2.5
 MINGW_VERSION=11.0.1
 SQLITE_VERSION=3.45.1
-COMPILER_RT_VERSION=18.1.8
+COMPILER_RT_VERSION=23.1.6
 MACOS_MIN=12.3   # macOS deployment target (crosslink.rs -platform_version; SDK: sqlite3_changes64)
 PINS="
 libc6-amd64|$UA/main/g/glibc/libc6_2.31-0ubuntu9_amd64.deb|847a68e5f1ec2cd4e6fc191c5eaf0547445dd5c473c7617c068ba4441f63b292
@@ -196,7 +196,7 @@ libsqlite3-dev|$UA/main/s/sqlite3/libsqlite3-dev_3.45.1-1ubuntu2_amd64.deb|d2357
 mingw-w64-x86-64-dev|$UA/universe/m/mingw-w64/mingw-w64-x86-64-dev_11.0.1-3build1_all.deb|018480a62907fcca19c6bf2975ae01f5c92c23dee8c3cf7a8355c10bf7d42c6f
 mingw-w64-common|$UA/universe/m/mingw-w64/mingw-w64-common_11.0.1-3build1_all.deb|4a42fd30fbc3838c58c929d8a4882682fc12408bb7a0e6cafa913c0f0a57c187
 musl-src|$UA/universe/m/musl/musl_1.2.5.orig.tar.gz|a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4
-compiler-rt-src|https://github.com/llvm/llvm-project/releases/download/llvmorg-18.1.8/compiler-rt-18.1.8.src.tar.xz|e054e99a9c9240720616e927cb52363abbc8b4f1ef0286bad3df79ec8fdf892f
+llvm-project-src|https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/llvm-project-23.1.6.src.tar.xz|d3b86ab29cfb4445a6652e5c2642ccc75e04e38084dde3701d323320f35a31da
 "
 
 # check_darwin_tbd DIR...: on a Mac, every symbol of the bundled
@@ -229,14 +229,14 @@ if [ "${check_tbd:-no}" = yes ]; then
 fi
 
 # --- tools -------------------------------------------------------------------
-CLANG=${CLANG:-$(command -v clang-18 || command -v clang || true)}
-[ -n "$CLANG" ] || { echo "bundle-targets.sh: needs clang 18 (scripts/setup.sh)" >&2; exit 1; }
+CLANG=${CLANG:-$(command -v clang-23 || command -v clang || true)}
+[ -n "$CLANG" ] || { echo "bundle-targets.sh: needs clang 23 (scripts/setup.sh)" >&2; exit 1; }
 LLVM_BIN=${LLVM_BIN:-$(dirname "$(readlink -f "$(command -v "$CLANG")")")}
-tool() { # name: the LLVM 18 tool next to clang, else on PATH (name-18, name)
-    for c in "$LLVM_BIN/$1" "$(command -v "$1-18" || true)" "$(command -v "$1" || true)"; do
+tool() { # name: the LLVM 23 tool next to clang, else on PATH (name-23, name)
+    for c in "$LLVM_BIN/$1" "$(command -v "$1-23" || true)" "$(command -v "$1" || true)"; do
         [ -n "$c" ] && [ -x "$c" ] && { echo "$c"; return; }
     done
-    echo "bundle-targets.sh: missing $1 (LLVM 18)" >&2; exit 1
+    echo "bundle-targets.sh: missing $1 (LLVM 23)" >&2; exit 1
 }
 AR=$(tool llvm-ar)
 RANLIB=$(tool llvm-ranlib)
@@ -333,9 +333,11 @@ elf_stub() {
 # CMake's GENERIC/TF/arch lists would pick for the target.
 builtins() {
     bt=$1; ct=$2; bo=$3; shift 3
-    src=$work/compiler-rt-$COMPILER_RT_VERSION.src/lib/builtins
+    src=$work/llvm-project-$COMPILER_RT_VERSION.src/compiler-rt/lib/builtins
     if [ ! -d "$src" ]; then
-        tar xJf "$(fetch compiler-rt-src)" -C "$work"
+        # LLVM 23 publishes only the whole llvm-project source tarball: just
+        # compiler-rt's builtins are unpacked from it
+        tar xJf "$(fetch llvm-project-src)" -C "$work" "llvm-project-$COMPILER_RT_VERSION.src/compiler-rt/lib/builtins"
     fi
     ob=$work/builtins-$bt
     mkdir -p "$ob"

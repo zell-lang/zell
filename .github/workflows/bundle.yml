@@ -48,10 +48,10 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - name: LLVM 18, static lld libraries
+      - name: LLVM 23, static lld libraries
         run: |
           sudo ./scripts/setup.sh
-          sudo apt-get install -y liblld-18-dev libzstd-dev zlib1g-dev libncurses-dev xz-utils
+          sudo apt-get install -y libzstd-dev zlib1g-dev libncurses-dev xz-utils
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -163,17 +163,17 @@ jobs:
           path: build/targets
       - name: libSystem.tbd against the SDK
         run: |
-          brew install llvm@18
-          CLANG="$(brew --prefix llvm@18)/bin/clang" ./scripts/bundle-targets.sh --out build/targets --check-darwin-tbd
+          brew install llvm
+          CLANG="$(brew --prefix llvm)/bin/clang" ./scripts/bundle-targets.sh --out build/targets --check-darwin-tbd
       - name: Cache of bin/lld for macOS
         uses: actions/cache@v4
         with:
           path: build/lld
-          key: lld-18-${{ matrix.os }}-${{ hashFiles('scripts/build-lld.sh', 'scripts/lld/lld-main.cpp') }}
+          key: lld-23-${{ matrix.os }}-${{ hashFiles('scripts/build-lld.sh', 'scripts/lld/lld-main.cpp') }}
       - name: bin/lld (Homebrew's static LLVM, or from source)
         run: |
-          brew install ninja zstd
-          [ -x build/lld/lld ] || LLVM_CONFIG="$(brew --prefix llvm@18)/bin/llvm-config" ./scripts/build-lld.sh --prebuilt
+          brew install llvm lld ninja zstd
+          [ -x build/lld/lld ] || LLVM_CONFIG="$(brew --prefix llvm)/bin/llvm-config" LLD_PREFIX="$(brew --prefix lld)" ./scripts/build-lld.sh --prebuilt
           otool -L build/lld/lld
           build/lld/lld -flavor darwin --version || build/lld/lld -flavor gnu --version
 

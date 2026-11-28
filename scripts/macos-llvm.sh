@@ -1,8 +1,8 @@
 #!/bin/sh
 # scripts/macos-llvm.sh - LLVM 23 for building the compiler on macOS arm64
-# (ci.yml, release.yml). Homebrew has no LLVM 23 yet, so this uses the
-# official LLVM-<version>-macOS-ARM64 build (there is none for x86-64 macOS,
-# which is why macos-amd64 is not built until Homebrew catches up).
+# (ci.yml, release.yml), from the official LLVM-<version>-macOS-ARM64 build
+# (there is none for x86-64 macOS). Homebrew's llvm is 23 now too, which
+# could serve macos-amd64; the bundle scripts already use it.
 #
 # Self-contained binaries: the Rust build must see only LLVM's static
 # archives. llvm-sys gets a shim prefix: libLLVM*.a by symlink in a directory
