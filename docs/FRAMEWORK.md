@@ -174,8 +174,10 @@ switch any {
   `s_client` в обе стороны для 1.3 и 1.2 (`compiler/tests/tls.rs`),
   fuzz-smoke парсеров X.509, record layer и рукопожатий (без паник и утечек).
   libFuzzer-цели и interop с `curl` — пока нет.
-- Нет: OCSP stapling, горячая перезагрузка сертификатов, `h2` (нет HTTP/2),
-  ACME (`AutoTLS`), P-384, wasm-сборка не проверялась. Внешнего аудита не
+- HTTP/2 (`std/net/http/http2.zl`, hpack) и P-384
+  (`tests/spec/stdlib4/tls_p384.zl`) есть.
+- Нет: OCSP stapling, горячая перезагрузка сертификатов, ACME (`AutoTLS`),
+  wasm-сборка не проверялась. Внешнего аудита не
   было (`docs/SECURITY.md`).
 
 ### Фреймворк поверх `net.http`: вынесен из дерева

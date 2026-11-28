@@ -38,7 +38,8 @@ they are the next inputs for DESIGN.md / stdlib / `zell test` work.
 11. ✅ **Fixed (2026-10-24):** `json.Value`, `yaml.Value` and `toml.Value` all
     have `IsObject()`/`IsArray()`; the format-native names (`IsMap`/`IsSeq`,
     `IsTable`) stay as synonyms.
-12. ❓ `math.Max` is float-only; `slices.Map` over ORM `ToList()` yields `*Row`.
+12. ✅ **Verified 2026-11-28:** generic `cmp.Max`/`cmp.Min` over `Ordered` exist (`std/cmp/cmp.zl`);
+    `math.Max` stays float-only, as in Go. (Was: `math.Max` is float-only; `slices.Map` over ORM `ToList()` yields `*Row`.)
 
 ## Tooling
 13. ✅ **Fixed (verified 2026-10-25):** **`zell test` does not support `async @test`** (`func(*testing.T)
@@ -48,7 +49,7 @@ they are the next inputs for DESIGN.md / stdlib / `zell test` work.
     cannot be tested, which forced the `server/` split in the web service.
 15. ✅ **Fixed (verified 2026-10-25):** **A dependency's `*_test.zl` files are compiled into dependents** (zconf's
     test-only `Database` struct → "ambiguous name Database" downstream).
-16. ❓ `zell init --help` is an "unknown option".
+16. ✅ **Verified 2026-11-28:** `zell <command> --help` prints the command's usage (`compiler/src/main.rs`), `init` included.
 
 ## Framework (`web`)
 
@@ -289,7 +290,7 @@ the next `Send`; arenas crash in `zell_retain` past ~12 000 objects).
     fires the error for valid types; only an explicit `else` works.
     Reachability after a folded static `if` should treat the fall-through as
     dead when the taken branch terminates.
-54. ❌ **`Diagnostic::related` is not forwarded to LSP `relatedInformation`**
+54. ✅ **Fixed:** `Diagnostic::related` goes to LSP `relatedInformation` (`lsp/src/snapshot.rs`). Was: **`Diagnostic::related` is not forwarded to LSP `relatedInformation`**
     (added for `reflect.Error` "instantiated here" notes, item 34).
 55. ✅ **Fixed (2026-10-25):** verified, no bug: a qualified head marks the glob import of its namespace used (fix of 48), and the child namespace `hash` reached through `import crypto` is such a glob member; spec test `namespaces/parent_import_used_by_child` (`import crypto` + `hash.Md5Hex`, no "unused import"). **Unused-import tracking has one flag per import**: `import crypto`
     used only through a child namespace (`hash.X`) and similar parent-import
