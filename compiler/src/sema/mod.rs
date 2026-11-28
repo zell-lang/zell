@@ -612,18 +612,36 @@ impl<'a> Sema<'a> {
     }
 
     /// "unknown identifier X", with "import ns" fixes when `X` is a
-    /// stdlib member (or a std namespace) that is not imported.
+    /// stdlib member (or a std namespace) that is not imported, or an
+    /// exported member of another namespace of the program (the project's
+    /// own, its dependencies').
     pub fn unknown_ident(&mut self, id: &ast::Ident) {
         let mut paths: Vec<String> = Vec::new();
-        for ns in self.nss.iter().filter(|n| n.is_std) {
-            // Private members of stdlib modules written in Zell cannot be
-            // imported (and whether their module is loaded yet varies).
-            let private = !is_exported(&id.name);
-            if ns.members.get(&id.name).is_some_and(|m| !matches!(m.0, Member::Ns(_)) && !(private && matches!(m.0, Member::Struct(_) | Member::Interface(_) | Member::Enum(_) | Member::Func(_) | Member::Global(_) | Member::Generic(_)))) {
-                paths.push(ns.path.clone());
+        let private = !is_exported(&id.name);
+        let cur = self.cur_ns;
+        let mut other: Vec<String> = Vec::new();
+        for (i, ns) in self.nss.iter().enumerate() {
+            let Some(m) = ns.members.get(&id.name) else { continue };
+            if matches!(m.0, Member::Ns(_)) {
+                continue;
+            }
+            if ns.is_std {
+                // Private members of stdlib modules written in Zell cannot be
+                // imported (and whether their module is loaded yet varies).
+                if !(private && matches!(m.0, Member::Struct(_) | Member::Interface(_) | Member::Enum(_) | Member::Func(_) | Member::Global(_) | Member::Generic(_))) {
+                    paths.push(ns.path.clone());
+                }
+            } else if !private && i != cur && !ns.path.is_empty() {
+                other.push(ns.path.clone());
             }
         }
         paths.sort();
+        other.sort();
+        // The program's own namespaces first: a name the project declares is
+        // more likely meant than a std one of the same name.
+        other.extend(paths);
+        let mut paths = other;
+        paths.dedup();
         let mut fixes = Vec::new();
         if let Some(file) = self.files.get(self.cur_file) {
             let at = file.imports.last().map(|i| i.span.end).unwrap_or(file.namespace.span.end);

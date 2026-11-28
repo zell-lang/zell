@@ -839,6 +839,47 @@ fn code_actions_fix_structured_diagnostics() {
     assert_eq!(c.diagnostics(&uri), vec![], "{text}");
 }
 
+/// An unknown name that another namespace of the project exports gets an
+/// "Import <namespace>" quick fix; a name declared nowhere gets none.
+#[test]
+fn code_action_imports_a_name_of_another_project_namespace() {
+    let main = "namespace app
+
+import io
+
+func main() {
+    println(Helper())
+}
+";
+    let (dir, uri) = project_with("main.zl", main);
+    std::fs::create_dir_all(dir.join("util")).unwrap();
+    std::fs::write(dir.join("util/util.zl"), "namespace app.util
+
+// Helper is exported.
+func Helper() int {
+    return 1
+}
+").unwrap();
+    let mut c = Client::start(&dir);
+    c.open(&uri, main);
+    let d = c.diagnostics(&uri);
+    let unknown = d.iter().find(|d| d.message.contains("unknown identifier Helper")).unwrap_or_else(|| panic!("{d:?}"));
+    let text = apply_action(&mut c, &uri, main, unknown.range, "Import app.util");
+    assert!(text.starts_with("namespace app
+
+import io
+import app.util
+"), "{text}");
+    c.change(&uri, 2, &text);
+    assert_eq!(c.diagnostics(&uri), vec![], "{text}");
+    // Declared nowhere: no import action.
+    let none = main.replace("Helper()", "undefinedName()");
+    c.change(&uri, 3, &none);
+    let d = c.diagnostics(&uri);
+    let unknown = d.iter().find(|d| d.message.contains("unknown identifier undefinedName")).unwrap_or_else(|| panic!("{d:?}"));
+    assert!(!code_actions(&mut c, &uri, unknown.range).iter().any(|a| a.title.starts_with("Import")));
+}
+
 #[test]
 fn code_action_rewrites_import_of_removed_std_root() {
     let src = "namespace app\n\nimport std.io\n\nfunc main() {\n    println(\"hi\")\n}\n";
