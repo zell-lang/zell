@@ -25,7 +25,7 @@ and every change must match it or update it.
 ## Build and test
 
 ```sh
-./scripts/setup.sh                 # once: LLVM 23 (apt.llvm.org) + LLVM 18 for the bundle, clang, lld (Ubuntu)
+./scripts/setup.sh                 # once: LLVM 23 (apt.llvm.org), clang, lld (Ubuntu); the bundle scripts still use LLVM 18, being moved to 23
 make -C runtime && make -C runtime test     # C runtime (-Werror), `make asan` for sanitizers
 SCALE=small scripts/tsan-run.sh benchmarks/channel_pingpong/main.zl  # Zell program + runtime under TSan (docs/TOOLING.md)
 make -C runtime CROSS=x86_64-w64-mingw32 test-wine  # Windows runtime (mingw-w64, -Werror) + C tests under wine
@@ -121,11 +121,14 @@ and its hot paths decide the unrolling/`p.Type` spec.
 **Web service performance, state as of 2026-11-03** (release 0.2.1,
 `benchmarks/techempower/`, README "Results" has the table): services in
 Zell, Go, .NET, actix-web and axum (`rust/` workspace; its `Cargo.lock`
-lives only on the bench server, not committed), `run.sh` with wrk -t8
--c256 and CPU pinning. Benchmarks and tests run on the dedicated server
-176.53.227.140 (`/root/zell-pipe`, toolchain `/opt/zell-0.2.1`; runtime
-needs `CFLAGS_EXTRA=-Wno-error=array-bounds` under gcc 15); Windows has no
-linker for running them. Short run 2026-11-02, k req/s, Zell / Go / .NET /
+was on the bench server, not committed), `run.sh` with wrk -t8 -c256 and
+CPU pinning. The numbers below are from a dedicated 32-vCPU server that is
+no longer rented; a new full run needs a new dedicated server (WSL is for
+A/B only). Linux builds and tests run in WSL Ubuntu (clang-23); on Windows
+the runtime builds with `C:\llvm-23` clang and MSYS2 mingw64
+(`mingw32-make -C runtime CROSS=x86_64-w64-mingw32 CLANG=/c/llvm-23/bin/clang.exe`,
+C tests with `test-wine WINE=`); point `ZELL_TARGETS` at a targets dir
+holding the fresh `libzell_rt.a`, or the installed toolchain's old one is used. Short run 2026-11-02, k req/s, Zell / Go / .NET /
 actix / axum: plaintext 636/465/521/581/627, pipelined
 2501/598/2995/6788/1415, json 636/452/536/579/626, db 209/181/213/236/235,
 queries 12.6/12.0/11.6/12.1/12.9, fortunes 179/129/191/230/222, updates
@@ -135,7 +138,7 @@ plus exact-path route lookup (1.2M → 2.5M), per-thread RNG until `Seed`
 (cached 3.8x faster), cycle collector freeing zombies whenever a buffer
 fills (RSS 150 → 43 MB). zell-lang.org `/performance` shows this short run
 (labelled as one short round, by the user's decision; the rule is a full
-run on the server). Open gaps, in priority order: (a) pipelined vs
+run on a server). Open gaps, in priority order: (a) pipelined vs
 actix-web 2.7x — ~40% of the profile is refcounting through the handler
 chain (Router → middleware lambda → routerCore → dispatch), fix is
 borrowed arguments for interface/closure calls in the compiler; (b)
@@ -149,21 +152,17 @@ release.yml -f tag=vX.Y.Z -f dry_run=false` (dry_run defaults to true).
 
 Next, in this order:
 
-1. **Async performance** — the one root of every remaining async loss
-   (`benchmarks/README.md` "Performance wave 2": await_chain 10.9x Go,
-   mutex 2.6x, fanout_fanin 2.3x, channels/select 1.7x, async_io 1.5x,
-   WebSocket 15.7 vs 11.1 us/msg): a task is an allocation plus a trip
-   through the scheduler on every `await` and wake-up, while Go switches
-   stacks directly. Work items: thin await (no task allocation, resume
-   along the chain without the run queue), direct hand-off on channels and
-   mutexes (Go `sudog` style, spin before parking), poller→worker hand-off
-   without the intermediate queue (WebSocket fix 4, async_io), a task pool
-   for `spawn_tasks`/`fanout_fanin`, and cheaper local pinning in async
-   functions (the panic-unwind support pins owning locals: +13% on
-   await_chain — pin only what a suspend point can see). Two Opus runs;
-   correctness first (`make -C runtime tsan`, `spec/async*`, `panics`,
-   `--leak-check`), numbers in `benchmarks/README.md`, rules in
-   `agents/prompts/perf-wave-3.md`.
+1. **Async performance, the rest** — the async wave is done
+   (`benchmarks/README.md` "Async wave result", 2026-10-25: Zell ahead of
+   Go on mutex_contention 0.53x, cancel_tree, timer lateness, park/wake;
+   at parity on ping-pong, await_chain sync, async_io). Left: select_many
+   (select 1.28x, merge 2.1x Go, 507k switches: the idle protocol and the
+   cancel hooks per wait, `docs/ASYNC_PLAN.md` R3 leftovers), fanout_fanin
+   1.5x/1.7x (parking churn), pipeline 1.6x and await_chain yield 2x (a
+   task object per resumed frame), spawn run1M 1.7x (`async main` posts
+   through the global queue). Correctness first (`make -C runtime tsan`,
+   `spec/async*`, `panics`, `--leak-check`), numbers in
+   `benchmarks/README.md`, rules in `agents/prompts/perf-wave-3.md`.
 2. **`zell-lang/web` package** — port from `web-in-tree` onto
    `TypesWith<controller>()` + `ParamInfo` + `Invoke`; `example-web-service`
    builds with it on the current toolchain with identical output; then the
