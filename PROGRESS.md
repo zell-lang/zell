@@ -1,0 +1,55 @@
+# Progress
+
+Working log of what is done and what is next, newest first. The roadmap
+and the rules are in CLAUDE.md; this file is the state between sessions.
+
+## 2026-11-28
+
+### Done
+
+- **Windows issues**: #5 (println lines under one stdout lock,
+  `zell_print_begin/end`, ABI.md 9), #6 (8 MiB stack for Windows exes),
+  #10 (ftruncate of O_APPEND descriptors via ReOpenFile), #4 (SQLite always
+  bound at run time on Windows), #11 (PR #18, test-wine on native Windows),
+  #12 decided and done: source paths print with `/` everywhere (traces,
+  backtraces, `Frame.File`, diagnostics; `span::shown_path`,
+  `zell__path_under`), #17 (stale docs). Opened #19 (gcc 15/16 `-Werror`),
+  #20 (Windows timers on the 15.6 ms tick).
+- **LLVM 23 only** (9d2047f): bin/lld from static LLVM 23 + lld
+  (`LLD_PREFIX` for Homebrew's separate lld), compiler-rt 23.1.6 builtins
+  from the llvm-project tarball, setup.sh/CI without LLVM 18. Verified in
+  WSL (static LLD 23.1.6, all Linux/Windows bundle triples, hello linked and
+  run for linux-amd64-musl and windows-amd64). Not yet run:
+  `inputs.yml` (the prebuilt keys changed: run it before the next release),
+  the macOS jobs.
+- **web moved to zell-lang/web** (bf5d8ea there): sources from the tag
+  `web-in-tree`; what sema/web.rs generated is now Zell on static
+  reflection (`src/web_gen.zl` DI, `src/web_ctl.zl` controllers, dispatch,
+  minimal API). Capitalised attributes (`@Route`, `@Get`, `@Body`,
+  `@Validate`, ...; `web.Validate<T>` -> `ValidateValue<T>`), minimal API
+  without parameters (user decisions). example-web-service uses it
+  (b3f5bcc there): `zell test` 7/7, the server serves its CRUD.
+- **Language changes for web** (all with spec tests and DESIGN.md):
+  - 5de1d87 errors.As with a `*E` type-parameter target checked per
+    instantiation;
+  - 2f4944a `net.http.test.Serve` reads SendFile bodies;
+  - 0e70e7b `for m in reflect.TypeOf<T>().Methods` unrolled per
+    instantiation (constructor injection by `New`'s parameters);
+  - 740e55d generic methods overloaded by the number of type parameters
+    (`AddSingleton<T>` and `AddSingleton<I, T>`).
+- Bench server 176.53.227.140 is gone; Linux work runs in WSL, Windows
+  work natively (see CLAUDE.md "Web service performance").
+
+### Next
+
+1. **web leftovers**: port `tests/spec/web` (web-in-tree) as package
+   tests (4 of 23 pass as is: rewrite for capitalised attributes, minimal
+   API handlers into controllers, compile-error tests that became Build
+   errors); `MapControllers<A, B, ...>` via arity overloads; FRAMEWORK.md /
+   EXTRACTION.md / CLAUDE.md roadmap item 2.
+2. **Release 0.2.2** so the CI of web and example-web-service (they install
+   the latest release) goes green: `gh workflow run inputs.yml` first, then
+   `release.yml -f tag=v0.2.2 -f dry_run=false`.
+3. **Extract the other packages** (docs/EXTRACTION.md): postgres, s3,
+   kafka, redis, blob, template, then db/sqlite/migrate.
+4. Windows: #20 timers, #2 first write after dial, #1 roots, #7/#8, #13.
