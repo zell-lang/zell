@@ -126,7 +126,39 @@ int zell__plat_fsync(int64_t fd) {
     return 0;
 }
 
-int zell__plat_ftruncate(int64_t fd, int64_t size) { return _chsize_s((int)fd, size) == 0 ? 0 : errno; }
+/* The access a handle was opened with (NtQueryObject, ObjectBasicInformation), 0 if unknown. */
+static ACCESS_MASK granted_access(HANDLE h) {
+    /* PUBLIC_OBJECT_BASIC_INFORMATION: the length must be exact (56 bytes) */
+    typedef struct { ULONG attrs; ACCESS_MASK granted; ULONG handles, pointers, reserved[10]; } basic_info;
+    typedef LONG(WINAPI * query_fn)(HANDLE, int, void *, ULONG, ULONG *);
+    static query_fn q;
+    if (!q) q = (query_fn)(void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryObject");
+    basic_info bi;
+    return q && q(h, 0 /* ObjectBasicInformation */, &bi, sizeof bi, NULL) >= 0 ? bi.granted : 0;
+}
+
+/* POSIX ftruncate: the file pointer does not move. An O_APPEND descriptor is
+ * append-only (FILE_APPEND_DATA without FILE_WRITE_DATA, zell__plat_open), which
+ * Windows does not let set the end of file, so a second handle with write access
+ * does it (#10); a read-only descriptor still fails, as on POSIX. */
+int zell__plat_ftruncate(int64_t fd, int64_t size) {
+    if (size < 0) return EINVAL;
+    HANDLE h = os_handle(fd);
+    if (h == INVALID_HANDLE_VALUE) return EBADF;
+    FILE_END_OF_FILE_INFO eof;
+    eof.EndOfFile.QuadPart = size;
+    if (SetFileInformationByHandle(h, FileEndOfFileInfo, &eof, sizeof eof)) return 0;
+    DWORD e = GetLastError();
+    if (e == ERROR_ACCESS_DENIED && (granted_access(h) & FILE_APPEND_DATA)) {
+        HANDLE w = ReOpenFile(h, FILE_WRITE_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, 0);
+        if (w == INVALID_HANDLE_VALUE) return last_errno();
+        BOOL ok = SetFileInformationByHandle(w, FileEndOfFileInfo, &eof, sizeof eof);
+        e = ok ? 0 : GetLastError();
+        CloseHandle(w);
+        if (ok) return 0;
+    }
+    return zell__w32_errno(e);
+}
 
 static int64_t ft_ns(FILETIME ft) {
     int64_t t = (int64_t)(((uint64_t)ft.dwHighDateTime << 32) | ft.dwLowDateTime);
