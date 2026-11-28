@@ -639,6 +639,12 @@ func unusedWaiter(w *waiter) {
 struct DB {
     st *dbState
 
+    // DSN is the data source name the pool opens connections with (a
+    // driver package opens a dedicated connection with it, e.g. LISTEN).
+    func DSN() string {
+        return this.st.dsn
+    }
+
     // Maximum number of open connections (0: unlimited, the default);
     // callers wait for a free one beyond it.
     func SetMaxOpenConns(n int) {
