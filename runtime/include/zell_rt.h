@@ -496,6 +496,8 @@ void zell_print_float(double v);
 void zell_print_bool(bool v);
 void zell_print_rune(int32_t r);
 void zell_print_space(void);
+void zell_print_begin(void);
+void zell_print_end(void);
 void zell_print_newline(void);
 void zell_println_str(const zell_string *s);
 void zell_println_cstr(const char *s);

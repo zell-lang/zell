@@ -97,6 +97,8 @@ const RUNTIME: &[(&str, &str, bool)] = &[
     ("zell_print_bool", "v:b", false),
     ("zell_print_rune", "v:i", false),
     ("zell_print_space", "v:", false),
+    ("zell_print_begin", "v:", false),
+    ("zell_print_end", "v:", false),
     ("zell_print_newline", "v:", false),
     ("zell_coro_resume", "v:p", false),
     ("zell_coro_leave", "v:p", false),

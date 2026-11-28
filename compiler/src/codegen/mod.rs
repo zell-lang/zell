@@ -296,6 +296,10 @@
 //! `zell_lines_register(table, len)`, which the runtime's backtrace
 //! printer reads.
 //!
+//! **println** (ABI.md 9): the pieces of one `println` (values, spaces,
+//! newline) are written between `zell_print_begin` and `zell_print_end`,
+//! which hold the stdout lock, so lines of concurrent tasks stay whole.
+//!
 //! **Task panics** (ABI.md 8.1): the `zell_coro_chain` pushes and pops are
 //! emitted for every target (the thread-local is native TLS everywhere,
 //! MinGW included). Synchronous functions emit the calls that may panic

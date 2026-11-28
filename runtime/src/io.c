@@ -41,6 +41,11 @@ void zell_print_rune(int32_t r) {
     out(buf, zell__utf8_encode(buf, r));
 }
 void zell_print_space(void) { out(" ", 1); }
+
+/* One println of several pieces holds the stdout lock (recursive) from the first
+ * piece to the newline, so lines of concurrent tasks never interleave (#5). */
+void zell_print_begin(void) { zell__plat_flockfile(stdout); }
+void zell_print_end(void) { zell__plat_funlockfile(stdout); }
 void zell_print_newline(void) { out("\n", 1); }
 
 /* println_X: value + '\n' written under one stdio lock so lines don't interleave. */

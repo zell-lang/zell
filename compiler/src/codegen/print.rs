@@ -24,6 +24,11 @@ impl<'a, 'ctx> CodeGen<'a, 'ctx> {
                 None => vals.push(None),
             }
         }
+        // Several pieces go out under one stdout lock (ABI.md 9, #5).
+        let locked = items.len() > 1;
+        if locked {
+            self.call_rt("zell_print_begin", &[]);
+        }
         for (it, v) in items.iter().zip(vals) {
             match it.op {
                 PrintOp::Space => {
@@ -62,6 +67,9 @@ impl<'a, 'ctx> CodeGen<'a, 'ctx> {
                     }
                 }
             }
+        }
+        if locked {
+            self.call_rt("zell_print_end", &[]);
         }
         self.release_temps_from(d);
         Ok(())

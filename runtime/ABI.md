@@ -1400,12 +1400,15 @@ panic, and before `zell_read_line`.
 | `zell_print_rune(int32)` | UTF-8 encoding |
 | `zell_print_space()` / `zell_print_newline()` | `' '` / `'\n'` |
 | `zell_println_{str,cstr,int,uint,float,bool,rune}(v)` | value plus `'\n'`, written atomically with respect to other threads |
+| `zell_print_begin()` / `zell_print_end()` | nothing; take and release the stdout lock (recursive: `flockfile` / `_lock_file`) |
 | `zell_eprint_str(s)` / `zell_eprintln_str(s)` | to stderr |
 | `zell_flush()` | `fflush(stdout)` |
 
 To lower a variadic `println(a, b, c)`, emit `print_X(a)`, `print_space()`,
-`print_X(b)`, `print_space()`, `print_X(c)`, `print_newline()`. For a single
-argument, use `println_X`. An `error` argument prints `zell_error_message(err)`
+`print_X(b)`, `print_space()`, `print_X(c)`, `print_newline()`, all between
+`zell_print_begin()` and `zell_print_end()`, so the line reaches stdout whole
+with respect to other threads (every argument is evaluated first, so no code
+runs under the lock). For a single argument, use `println_X`. An `error` argument prints `zell_error_message(err)`
 (release it afterwards).
 
 Files and stdin:
