@@ -1004,7 +1004,8 @@ impl<'a> Sema<'a> {
                 let err = self.expr_to(&args[0], self.tt.error, Ctx::Arg(0, "errors.As".into()));
                 let target = self.value(&args[1], None);
                 let ok = match *self.tt.get(target.ty) {
-                    Type::Pointer(p) => matches!(self.tt.get(p), Type::Struct(_)) && self.implements(p, self.tt.error),
+                    // a type parameter is checked in each instantiation, not in the abstract body
+                    Type::Pointer(p) => matches!(self.tt.get(p), Type::Param(_)) || (matches!(self.tt.get(p), Type::Struct(_)) && self.implements(p, self.tt.error)),
                     Type::Invalid => true,
                     _ => false,
                 };

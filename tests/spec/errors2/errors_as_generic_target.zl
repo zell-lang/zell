@@ -1,0 +1,26 @@
+// test: errors.As with a type-parameter target (*E) in a generic function is checked per instantiation, not in the abstract body
+// status: passing
+namespace spec.errors2.errors_as_generic_target
+
+import io
+
+struct NotFound {
+    name string
+
+    func Message() string { return "not found: " + this.name }
+}
+
+struct Denied {
+    func Message() string { return "denied" }
+}
+
+func isA<E: error>(err error) bool {
+    var t E
+    return errors.As(err, &t)
+}
+
+func main() {
+    var e error = NotFound{name: "a"}
+    var w = errors.Wrap(e, "lookup")
+    println(isA<NotFound>(e), isA<NotFound>(w), isA<Denied>(w))
+}
