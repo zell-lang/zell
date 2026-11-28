@@ -346,7 +346,7 @@ impl<'a> Sema<'a> {
                     for m in &s.methods {
                         if !m.generics.is_empty() {
                             let t = self.new_template(&m.name.name, TmplDecl::Method(m, id), &m.generics, Vec::new(), false);
-                            self.gen.methods.insert((id, m.name.name.clone()), t);
+                            self.add_generic_method(id, &m.name.name, t);
                             continue;
                         }
                         let kind = hir::FuncKind::Method { struct_id: id, is_static: m.is_static };

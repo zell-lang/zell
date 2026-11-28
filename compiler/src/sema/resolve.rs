@@ -143,13 +143,18 @@ impl<'a> Sema<'a> {
                         let c = self.ide_cur_ns();
                         self.ide_def(index::SymKey::Struct(id), &s.name, s.span, c);
                         for m in &s.methods {
-                            if self.structs[id as usize].methods.iter().any(|(n, _)| *n == m.name.name) || self.gen.methods.contains_key(&(id, m.name.name.clone())) {
+                            let dup = if m.generics.is_empty() {
+                                self.structs[id as usize].methods.iter().any(|(n, _)| *n == m.name.name) || self.gen.methods.contains_key(&(id, m.name.name.clone()))
+                            } else {
+                                self.generic_arity_taken(id, &m.name.name, m.generics.len())
+                            };
+                            if dup {
                                 self.err(format!("duplicate method {} in struct {}", m.name.name, s.name.name), m.name.span);
                                 continue;
                             }
                             if !m.generics.is_empty() {
                                 let t = self.new_template(&m.name.name, generics::TmplDecl::Method(m, id), &m.generics, Vec::new(), false);
-                                self.gen.methods.insert((id, m.name.name.clone()), t);
+                                self.add_generic_method(id, &m.name.name, t);
                                 continue;
                             }
                             let kind = FuncKind::Method { struct_id: id, is_static: m.is_static };

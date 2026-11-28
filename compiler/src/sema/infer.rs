@@ -233,6 +233,7 @@ impl<'a> Sema<'a> {
     /// receiver (`*S`) for non-static methods.
     pub(crate) fn generic_call(&mut self, t: u32, targs: Option<&[ast::TypeExpr]>, recv: Option<hir::Expr>, args: &[ast::Expr], span: Span) -> hir::Expr {
         let hint = self.gen.ret_hint.take();
+        let t = self.pick_overload(t, targs, span);
         if let Some(e) = self.reflect_generic_call(t, span) {
             return e;
         }

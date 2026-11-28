@@ -1,0 +1,13 @@
+// error: Pick is overloaded by the number of type parameters (1, 2): give the type arguments explicitly
+// status: passing
+namespace spec.generics2.err_method_overload_no_targs
+
+struct S {
+    func Pick<T>(v T) T { return v }
+    func Pick<A, B>(a A, b B) A { return a }
+}
+
+func main() {
+    var s = S{}
+    _ = s.Pick(1)
+}

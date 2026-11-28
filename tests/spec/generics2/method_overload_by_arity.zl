@@ -1,0 +1,38 @@
+// test: generic methods of a struct may share a name when their numbers of type parameters differ; the explicit type arguments pick one (instance and static methods)
+// status: passing
+namespace spec.generics2.method_overload_by_arity
+
+import io
+
+interface Repo {
+    func Name() string
+}
+
+struct Sql {
+    func Name() string { return "sql" }
+}
+
+struct Registry {
+    keys []string
+
+    func Add<T>() *Registry {
+        this.keys = append(this.keys, reflect.TypeOf<T>().Name)
+        return this
+    }
+
+    func Add<I, T>() *Registry {
+        this.keys = append(this.keys, reflect.TypeOf<I>().Name + "=" + reflect.TypeOf<T>().Name)
+        return this
+    }
+
+    static func Of<T>() string { return "of " + reflect.TypeOf<T>().Name }
+
+    static func Of<A, B, C>() string { return "of three" }
+}
+
+func main() {
+    var r = new Registry{keys: []}
+    r.Add<Sql>().Add<Repo, Sql>().Add<int>()
+    println(r.keys)
+    println(Registry.Of<string>(), Registry.Of<int, int, int>())
+}

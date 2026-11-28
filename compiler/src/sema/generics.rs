@@ -138,8 +138,12 @@ pub(crate) struct GenState<'a> {
     /// Struct instances: struct id -> (template, type arguments).
     pub inst_structs: HashMap<u32, (u32, Vec<TypeId>)>,
     pub inst_enums: HashMap<u32, (u32, Vec<TypeId>)>,
-    /// Generic methods: (struct id, name) -> template.
+    /// Generic methods: (struct id, name) -> template (the first declared).
     pub methods: HashMap<(u32, String), u32>,
+    /// Overloads by number of type parameters (DESIGN.md "Перегрузка по
+    /// числу параметров типа"): the first template of a name -> every
+    /// template of that name, itself included.
+    pub overloads: HashMap<u32, Vec<u32>>,
     /// Note added to diagnostics (instantiation context).
     pub note: Option<String>,
     /// While > 0, diagnostics are dropped (instances of failed templates).
@@ -693,7 +697,9 @@ impl<'a> Sema<'a> {
             self.struct_attrs(sid as usize);
         }
         for m in &decl.methods {
-            let dup = self.structs[sid as usize].methods.iter().any(|(n, _)| *n == m.name.name) || self.gen.methods.contains_key(&(sid, m.name.name.clone()));
+            let dup = self.structs[sid as usize].methods.iter().any(|(n, _)| *n == m.name.name)
+                || (m.generics.is_empty() && self.gen.methods.contains_key(&(sid, m.name.name.clone())))
+                || (!m.generics.is_empty() && self.generic_arity_taken(sid, &m.name.name, m.generics.len()));
             if dup {
                 self.err(format!("duplicate method {} in struct {tname}", m.name.name), m.name.span);
                 continue;
@@ -706,7 +712,7 @@ impl<'a> Sema<'a> {
                 let mt = self.new_template(&m.name.name, TmplDecl::Method(m, sid), &m.generics, env.clone(), true);
                 self.gen.templates[mt as usize].root = root;
                 self.resolve_bounds_of(mt);
-                self.gen.methods.insert((sid, m.name.name.clone()), mt);
+                self.add_generic_method(sid, &m.name.name, mt);
                 continue;
             }
             let kind = FuncKind::Method { struct_id: sid, is_static: m.is_static };
@@ -801,6 +807,49 @@ impl<'a> Sema<'a> {
     }
 
     /// Resolves explicit type arguments for template `t` (count checked).
+    /// Whether struct `sid` already has a generic method `name` with `n`
+    /// type parameters (or a plain method `name`).
+    pub(crate) fn generic_arity_taken(&self, sid: u32, name: &str, n: usize) -> bool {
+        if self.structs[sid as usize].methods.iter().any(|(m, _)| m == name) {
+            return true;
+        }
+        let Some(&p) = self.gen.methods.get(&(sid, name.to_string())) else { return false };
+        match self.gen.overloads.get(&p) {
+            Some(list) => list.iter().any(|&o| self.gen.templates[o as usize].generics.len() == n),
+            None => self.gen.templates[p as usize].generics.len() == n,
+        }
+    }
+
+    /// Registers generic method template `t` as `name` of struct `sid`: the
+    /// first one under `gen.methods`, a later one (another number of type
+    /// parameters, checked by [`Self::generic_arity_taken`]) as its overload.
+    pub(crate) fn add_generic_method(&mut self, sid: u32, name: &str, t: u32) {
+        match self.gen.methods.get(&(sid, name.to_string())).copied() {
+            None => {
+                self.gen.methods.insert((sid, name.to_string()), t);
+            }
+            Some(p) => self.gen.overloads.entry(p).or_insert_with(|| vec![p]).push(t),
+        }
+    }
+
+    /// The overload of generic method template `t` a call picks: the one with
+    /// as many type parameters as the explicit type arguments. Without type
+    /// arguments a call of an overloaded name is an error (nothing to infer
+    /// the choice from).
+    pub(crate) fn pick_overload(&mut self, t: u32, targs: Option<&[ast::TypeExpr]>, span: Span) -> u32 {
+        let Some(list) = self.gen.overloads.get(&t).cloned() else { return t };
+        match targs {
+            Some(ta) => list.into_iter().find(|&o| self.gen.templates[o as usize].generics.len() == ta.len()).unwrap_or(t),
+            None => {
+                let name = self.gen.templates[t as usize].name.clone();
+                let mut ns: Vec<String> = list.iter().map(|&o| self.gen.templates[o as usize].generics.len().to_string()).collect();
+                ns.sort();
+                self.err(format!("{name} is overloaded by the number of type parameters ({}): give the type arguments explicitly", ns.join(", ")), span);
+                t
+            }
+        }
+    }
+
     pub(crate) fn type_args(&mut self, t: u32, targs: &[ast::TypeExpr], span: Span) -> Option<Vec<TypeId>> {
         let tm = &self.gen.templates[t as usize];
         let (n, name) = (tm.params.len(), tm.name.clone());

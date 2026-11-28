@@ -1,0 +1,10 @@
+// error: duplicate method Add in struct S
+// status: passing
+namespace spec.generics2.err_method_overload_same_arity
+
+struct S {
+    func Add<T>() int { return 1 }
+    func Add<U>() int { return 2 }
+}
+
+func main() {}
