@@ -1940,6 +1940,29 @@ async func Dispatch(path string, q map[string]string, body string) string! {
 }
 ```
 
+**Методы произвольного типа.** `for m in reflect.TypeOf<T>().Methods`
+развёртывается так же, как `t.Methods` в копии (по методам структуры `T`,
+статическим и `async` тоже), если телу нужен дескриптор времени
+компиляции (правило ниже, с `m` вместо `t`); иначе это обычный цикл по
+таблице. В generic-функции `T` — параметр типа: тело проверяется один раз
+абстрактно (диагностика подавлена), развёртка и проверка идут в каждой
+инстанциации. Так библиотека без атрибута на типе читает параметры его
+`New` — внедрение зависимостей через конструктор (`web`,
+`AddSingleton<T>()`):
+
+```zell
+func build<T>(c *Container) *T! {
+    for m in reflect.TypeOf<T>().Methods {
+        if m.Name != "New" || !m.Static { continue }   // статический if
+        var args m.Args
+        for p in m.Params { p.Set(&args, c.Get<p.Type>()?) }
+        return m.Apply(args)                           // T.New(deps...)
+    }
+    var z T
+    return &z
+}
+```
+
 **Когда цикл развёртывается.** Цикл по `TypesWith<A>()` развёртывается,
 только если телу нужен дескриптор времени компиляции: `t` (или
 дескриптор, полученный из него вложенными `for m in t.Methods`,

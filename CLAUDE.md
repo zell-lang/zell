@@ -113,7 +113,7 @@ attribute fields with `@required`), static unrolling of `for t in TypesWith<A>()
 `m.Params` with typed `m.CallOn`/`m.Apply`, and descriptors as types (`json.Parse<p.Type>`,
 `var x t`, `m.Args`) — `examples/reflect_binding.zl` binds controllers with no boxing. Not done:
 generic types in the unrolled form, descriptor types inside lambdas, run-time `MethodInfo` for
-async methods, constructor injection via `ParamInfo` of `New`. The in-tree `web`
+async methods. Done 2026-11-28: `for m in reflect.TypeOf<T>().Methods` unrolls per instantiation (constructor injection by the parameters of `New`). The in-tree `web`
 framework was removed 2026-10-24 (sources at the git tag `web-in-tree`);
 it returns as the package `zell-lang/web` built on `TypesWith` + `Invoke`,
 and its hot paths decide the unrolling/`p.Type` spec.

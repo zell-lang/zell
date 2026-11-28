@@ -239,6 +239,21 @@ impl<'a> Sema<'a> {
             if which != "Methods" && which != "Params" {
                 return None;
             }
+            // `for m in reflect.TypeOf<T>().Methods` with a body that needs a
+            // compile-time descriptor: unrolled over the methods of T (in a
+            // generic function, per instantiation; abstract while T is a
+            // type parameter). Otherwise it stays a run-time loop.
+            if which == "Methods" {
+                let var = vars.first()?;
+                if self.ct_desc_ident(base).is_none() && needs_unroll(body, &var.name) {
+                    if let Some(t) = self.reflect_targ(base, "TypeOf") {
+                        if self.tt.is_invalid(t) || self.has_param(t) {
+                            return Some(Over::Methods(CtDesc::Abstract));
+                        }
+                        return Some(Over::Methods(CtDesc::Type(t)));
+                    }
+                }
+            }
             let (_, d) = self.ct_desc_ident(base)?;
             return match (which, d) {
                 ("Methods", CtDesc::Type(_) | CtDesc::Abstract) => Some(Over::Methods(d)),

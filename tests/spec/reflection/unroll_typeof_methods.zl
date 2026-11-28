@@ -1,0 +1,99 @@
+// test: for m in reflect.TypeOf<T>().Methods is unrolled per instantiation when the body needs a compile-time descriptor (constructor injection by New's parameters, async methods included); without one it stays a run-time loop
+// status: passing
+namespace spec.reflection.unroll_typeof_methods
+
+import io
+
+interface Repo {
+    func Name() string
+}
+
+struct Db {
+    Url string
+}
+
+struct SqlRepo {
+    db *Db
+
+    static func New(d *Db) *SqlRepo { return new SqlRepo{db: d} }
+
+    func Name() string { return "sql:" + this.db.Url }
+}
+
+struct Service {
+    repo Repo
+
+    static func New(r Repo) *Service { return new Service{repo: r} }
+
+    func Hello() string { return "hello from " + this.repo.Name() }
+
+    async func Later() string { return "later" }
+}
+
+struct Plain {
+    n int
+}
+
+struct Container {
+    vals map[string]any
+}
+
+func keyOf<T>() string { return reflect.TypeOf<T>().FullName }
+
+func get<T>(c *Container) T! {
+    switch c.vals[keyOf<T>()] {
+    case T v: return v
+    }
+    return error("no service " + keyOf<T>())
+}
+
+// *T from T.New(deps...) with every parameter resolved, else the zero T.
+func build<T>(c *Container) *T! {
+    for m in reflect.TypeOf<T>().Methods {
+        if m.Name != "New" || !m.Static {
+            continue
+        }
+        var args m.Args
+        for p in m.Params {
+            p.Set(&args, get<p.Type>(c)?)
+        }
+        return m.Apply(args)
+    }
+    var z T
+    return &z
+}
+
+// The async methods are listed too (unrolled), not only in the run-time tables.
+func asyncNames<T>() []string {
+    var out []string = []
+    for m in reflect.TypeOf<T>().Methods {
+        if m.IsAsync {
+            var r m.Result
+            _ = r
+            out = append(out, m.Name)
+        }
+    }
+    return out
+}
+
+func main() {
+    var c = new Container{vals: map[string]any{}}
+    c.vals[keyOf<*Db>()] = new Db{Url: "mem"}
+    var r = try build<SqlRepo>(c) else nil
+    var ri Repo = r
+    c.vals[keyOf<Repo>()] = ri
+    var s = try build<Service>(c) else nil
+    println(s.Hello())
+    var p = try build<Plain>(c) else nil
+    println(p.n)
+    try build<Service>(new Container{vals: map[string]any{}}) catch err {
+        println(err.Message())
+    }
+    println(asyncNames<Service>())
+    // a body without compile-time descriptors: an ordinary run-time loop
+    var n = 0
+    for m in reflect.TypeOf<SqlRepo>().Methods {
+        n += len(m.Name)
+    }
+    println(n)
+}
