@@ -277,7 +277,6 @@ pub const NAMESPACES: &[&str] = &[
     // <<< tier 3 stdlib
     // >>> tier 3b stdlib (docs/STDLIB.md level 3b: infrastructure clients)
     "data",
-    "data.redis",
     "cloud",
     "cloud.s3",
     "cloud.blob",
@@ -616,11 +615,6 @@ pub const CONSTS: &[(&str, &str, StdConst)] = &[
     ("database.sql", "PlaceholderDollar", StdConst::Int(1)),
     // <<< tier 3 stdlib constants
     // >>> tier 3b stdlib constants (runtime/src/std_infra.c)
-    ("data.redis", "Nil", StdConst::Error("zell_data_redis_err_nil")),
-    ("data.redis", "ErrClosed", StdConst::Error("zell_data_redis_err_closed")),
-    ("data.redis", "ErrTxFailed", StdConst::Error("zell_data_redis_err_tx_failed")),
-    ("data.redis", "ErrPoolTimeout", StdConst::Error("zell_data_redis_err_pool_timeout")),
-    ("data.redis", "ErrCrossSlot", StdConst::Error("zell_data_redis_err_cross_slot")),
     ("cloud.s3", "ErrNoSuchKey", StdConst::Error("zell_cloud_s3_err_no_such_key")),
     ("cloud.s3", "ErrNoSuchBucket", StdConst::Error("zell_cloud_s3_err_no_such_bucket")),
     ("cloud.s3", "ErrAccessDenied", StdConst::Error("zell_cloud_s3_err_access_denied")),
@@ -1216,8 +1210,6 @@ pub const FUNCS: &[StdFunc] = &[
     // <<< tier 3 stdlib externs
     // >>> tier 3b stdlib externs (runtime/src/std_infra.c, ABI.md section 24)
     f!("data", "rtAppend", "[]byte, []byte", "[]byte", "zell_data_rt_append"),
-    f!("data", "rtAppendStr", "[]byte, string", "[]byte", "zell_data_rt_append_str"),
-    f!("data", "rtCrc16", "string", "int", "zell_data_rt_crc16"),
     // <<< tier 3b stdlib externs
     // math.big limb arithmetic (std_math_big.c)
     f!("math.big", "rtAdd", "[]uint32, []uint32", "[]uint32", "zell_math_big_rt_add"),

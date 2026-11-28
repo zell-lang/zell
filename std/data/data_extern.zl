@@ -5,11 +5,3 @@ namespace data
 // Internal runtime primitive (used by the Zell sources of this namespace).
 // C: zell_data_rt_append (runtime/src/std_*.c).
 extern func rtAppend(a []byte, b []byte) []byte
-
-// Internal runtime primitive (used by the Zell sources of this namespace).
-// C: zell_data_rt_append_str (runtime/src/std_*.c).
-extern func rtAppendStr(a []byte, b string) []byte
-
-// Internal runtime primitive (used by the Zell sources of this namespace).
-// C: zell_data_rt_crc16 (runtime/src/std_*.c).
-extern func rtCrc16(a string) int

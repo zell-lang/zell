@@ -13,7 +13,7 @@ yet; `data` is plain library code (no compiler support), ready to move.
 | `postgres` | PostgreSQL driver | `std/database/postgres` |
 | `mysql`, `mssql`, `oracle` | drivers for MySQL/MariaDB, SQL Server, Oracle | new |
 | `migrate` | schema migration tool (executable) | `std/data/data_migrate.zl` |
-| `redis` | Redis client | `std/data/redis` |
+| `redis` | Redis client | moved 2026-11-28 (was `std/data/redis`) |
 | `kafka` | Kafka client | moved 2026-11-28 (was `std/data/kafka`) |
 | `s3` | S3 client | `std/cloud/s3` |
 | `blob` | blob storage abstraction | `std/cloud/blob` |

@@ -177,7 +177,7 @@ mingw статически; C hello — 14 КБ).
   errors_trace, defer, bank, async, cancel, channels, drop, generics, weak,
   json, reflection, regex, sealed_shapes, try_block, task_context, tracing,
   log, metrics, cli_tool, stdlib_* ×6, multi, **cpuprofile**), 7 в
-  `--release`, сетевые tcp_echo, http_server, tls_echo, redis,
+  `--release`, сетевые tcp_echo, http_server, tls_echo,
   http_realtime — с IOCP-поллером и ещё раз с `ZELL_POLLER=wsapoll`;
   `sql` — с `sqlite3.dll` рядом с программой (`$ZELL_TEST_SQLITE3_DLL`,
   собран из amalgamation через mingw); процессы, часовые пояса, корневые

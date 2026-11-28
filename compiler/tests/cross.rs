@@ -170,7 +170,7 @@ const WINDOWS_EXAMPLES: &[&str] = &[
 /// (ZELL_POLLER=wsapoll). http_realtime (HTTP/2, WebSocket, SSE) failed
 /// once with a connection reset in the very first run on a fresh Wine
 /// prefix and passed in every run since.
-const WINDOWS_NET_EXAMPLES: &[&str] = &["tcp_echo", "http_server", "tls_echo", "redis", "http_realtime"];
+const WINDOWS_NET_EXAMPLES: &[&str] = &["tcp_echo", "http_server", "tls_echo", "http_realtime"];
 
 /// Examples whose expected output is Linux-specific or that need what the
 /// Windows port does not have (see the ignored test below).
