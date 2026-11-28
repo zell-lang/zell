@@ -1,0 +1,50 @@
+// test: task.Event releases every waiter once fired (also later waiters; Fire is idempotent), task.SpinLock guards a counter shared by tasks on several workers
+// status: passing
+namespace spec.async2.event_spinlock
+
+import io
+
+struct Counter {
+    lock task.SpinLock
+    n    int
+
+    func Add() {
+        this.lock.Lock()
+        this.n += 1
+        this.lock.Unlock()
+    }
+}
+
+async func waiter(e task.Event, id int, out task.Channel<int>) {
+    await e.Wait()
+    await out.Send(id)
+}
+
+async func main() void! {
+    var e = task.Event.New()
+    var out = task.Channel<int>(3)
+    task.Go(() => waiter(e, 1, out))
+    task.Go(() => waiter(e, 2, out))
+    await task.Yield()
+    e.Fire()
+    e.Fire()
+    var a = await out.Recv()?
+    var b = await out.Recv()?
+    println(a + b)
+    await waiter(e, 3, out)
+    println(await out.Recv()?)
+
+    var c = new Counter{}
+    var wg = task.WaitGroup{}
+    for _ in 0..8 {
+        wg.Add(1)
+        task.Go(async func() {
+            for _ in 0..1000 {
+                c.Add()
+            }
+            wg.Done()
+        })
+    }
+    await wg.Wait()
+    println(c.n)
+}

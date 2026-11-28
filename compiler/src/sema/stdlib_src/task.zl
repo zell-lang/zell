@@ -50,6 +50,43 @@ struct Mutex {
     }
 }
 
+// Event is a one-shot signal: every `await e.Wait()` returns once Fire has
+// been called (at once if it already was); Fire is idempotent. Cancellation
+// does not fire it. Copies share the signal; `task.Event.New()` makes one.
+struct Event {
+    t Task<void>
+
+    static func New() Event {
+        return Event{t: rtWaker()}
+    }
+
+    // Fire releases every waiter, now and later.
+    func Fire() {
+        rtFire(this.t)
+    }
+
+    // Wait completes when the event has fired.
+    func Wait() Task<void> {
+        return this.t
+    }
+}
+
+// SpinLock guards a few statements against other threads (tasks run on
+// several workers): Lock spins (then yields the CPU) until it is free.
+// Never hold it across an await; for that use Mutex. The zero value is
+// unlocked; a SpinLock is not copied while in use.
+struct SpinLock {
+    state int
+
+    func Lock() {
+        rtLock(&this.state)
+    }
+
+    func Unlock() {
+        rtUnlock(&this.state)
+    }
+}
+
 // WaitGroup waits for a number of tasks: Add(n) before starting them,
 // Done() when each finishes, `await wg.Wait()` until the count is zero.
 struct WaitGroup {
