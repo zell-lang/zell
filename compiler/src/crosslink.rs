@@ -37,6 +37,11 @@ use std::process::Command;
 /// Windows system libraries the runtime imports from.
 pub const WINDOWS_LIBS: &[&str] = &["ws2_32", "iphlpapi", "bcrypt", "shell32", "advapi32"];
 
+/// The main thread's stack reserve of Windows executables: 8 MiB, as the
+/// default `ulimit -s` on Linux, instead of the PE default of 1 MiB, so
+/// recursion goes as deep on every OS (docs/PLATFORMS.md, #6).
+pub const WINDOWS_STACK: &str = "8388608";
+
 /// The file that marks a directory of bundled link inputs.
 pub const BUNDLE_MARK: &str = "BUNDLE";
 
@@ -353,7 +358,7 @@ pub fn lld_command(lld: &Lld, t: &Target, dir: &Path, objs: &[PathBuf], rt: &Pat
             // ld.lld's MinGW driver (what `clang -target x86_64-w64-mingw32
             // -fuse-ld=lld` runs), compiler-rt in place of libgcc
             let mut c = lld.command(Flavor::Gnu);
-            c.args(["-m", "i386pep", "-Bdynamic"]);
+            c.args(["-m", "i386pep", "-Bdynamic", "--stack", WINDOWS_STACK]);
             c.arg("-o").arg(output);
             c.arg(need("crt2.o")?);
             c.arg("-L").arg(dir);
@@ -463,6 +468,7 @@ pub fn clang_command(t: &Target, objs: &[PathBuf], rt: &Path, output: &Path, lib
             for l in WINDOWS_LIBS {
                 cmd.arg(format!("-l{l}"));
             }
+            cmd.arg(format!("-Wl,--stack,{WINDOWS_STACK}"));
             if o.release {
                 cmd.arg("-Wl,--gc-sections");
             }
@@ -631,6 +637,7 @@ mod tests {
         let t = Target::parse("windows-amd64").unwrap();
         let a = args(&lld_command(&lld, &t, &d, &objs, &d.join("libzell_rt.a"), Path::new("out.exe"), &["sqlite3"], &opts()).unwrap());
         assert!(a.windows(2).any(|w| w == ["-m", "i386pep"]) && a.iter().any(|x| x == "-lws2_32") && a.iter().any(|x| x == "-lmsvcrt"), "{a:?}");
+        assert!(a.windows(2).any(|w| w == ["--stack", WINDOWS_STACK]), "{a:?}");
         assert!(!a.iter().any(|x| x == "-lsqlite3"));
 
         let d = fake_bundle("mac", &["libSystem.tbd"]);

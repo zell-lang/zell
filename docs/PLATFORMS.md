@@ -50,6 +50,7 @@ arm64. Это требование к компилятору, рантайму, 
 | Область | Linux | macOS | Windows |
 |---|---|---|---|
 | Потоки, мьютексы, условные переменные | pthreads | pthreads | Win32 threads, SRWLock, CONDITION_VARIABLE |
+| Стек главного потока и воркеров | 8 MiB (`ulimit -s` по умолчанию) | 8 MiB главный, 512 KiB у потоков pthread | 8 MiB: компилятор линкует exe с `--stack 8388608` (по умолчанию в PE 1 MiB), потоки берут размер из заголовка exe |
 | Атомики | C11 `<stdatomic.h>` | C11 | C11 (clang) |
 | Асинхронный ввод-вывод | epoll, edge-triggered (EPOLLET, регистрация один раз на fd; опрашивается воркерами планировщика, ABI.md 10.9; io_uring по `ZELL_IO_BACKEND`, one-shot, со своими потоками) | kqueue (one-shot) | IOCP (one-shot) |
 | Таймеры | timerfd / планировщик | kqueue EVFILT_TIMER | waitable timers |
