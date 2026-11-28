@@ -167,6 +167,8 @@ pub(crate) fn completions(a: &Analysis, file: usize, off: u32, caps: CompletionC
         cands
     } else if let Some(cands) = attribute_arg_cands(a, file, start) {
         cands
+    } else if let Some(cands) = attribute_value_cands(a, file, start) {
+        cands
     } else if let Some(cands) = struct_literal_field_cands(a, file, start) {
         cands
     } else {
@@ -211,7 +213,6 @@ fn attribute_name_cands(a: &Analysis, file: usize, start: usize) -> Option<Vec<C
 /// when the caret is not in a parameter-name slot (e.g. after `name:`).
 fn attribute_arg_cands(a: &Analysis, file: usize, start: usize) -> Option<Vec<Cand>> {
     let bytes = a.files.get(file)?.text.as_bytes();
-    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
 
     // The token before the caret word must open a slot: `(` or `,`.
     let mut i = start;
@@ -221,43 +222,7 @@ fn attribute_arg_cands(a: &Analysis, file: usize, start: usize) -> Option<Vec<Ca
     if i == 0 || !matches!(bytes[i - 1], b'(' | b',') {
         return None;
     }
-
-    // The unmatched `(` around the caret, skipping nested brackets and strings.
-    let mut depth = 0i32;
-    let mut open = None;
-    let mut j = i;
-    while j > 0 {
-        j -= 1;
-        match bytes[j] {
-            b')' | b']' | b'}' => depth += 1,
-            b'(' | b'[' | b'{' if depth > 0 => depth -= 1,
-            b'(' => {
-                open = Some(j);
-                break;
-            }
-            b'[' | b'{' | b';' => return None,
-            b'"' => {
-                while j > 0 && bytes[j - 1] != b'"' {
-                    j -= 1;
-                }
-                j = j.saturating_sub(1);
-            }
-            _ => {}
-        }
-    }
-    let open = open?;
-
-    // `@a.b.name` right before the `(`.
-    let mut k = open;
-    while k > 0 && (is_ident(bytes[k - 1]) || bytes[k - 1] == b'.') {
-        k -= 1;
-    }
-    if k == 0 || bytes[k - 1] != b'@' || k == open {
-        return None;
-    }
-    let path = std::str::from_utf8(&bytes[k..open]).ok()?;
-    let last = path.rsplit('.').next()?;
-    let last_off = (open - last.len()) as u32;
+    let (open, path, last_off) = attr_call(bytes, i)?;
 
     // Names already given: `ident :` at depth 0 between `(` and the caret.
     let args = std::str::from_utf8(&bytes[open + 1..i]).ok()?;
@@ -293,14 +258,7 @@ fn attribute_arg_cands(a: &Analysis, file: usize, start: usize) -> Option<Vec<Ca
         Cand { item: it, rank: R_FIELD, order: order as u32 }
     };
 
-    let user = a
-        .symbol_at(file, last_off)
-        .or_else(|| if path.contains('.') { None } else { global_name(a, file, path) })
-        .and_then(|id| match a.index.symbol(id).key {
-            SymKey::Struct(sid) => a.hir.structs.get(sid as usize).filter(|st| st.is_attribute),
-            _ => None,
-        });
-    if let Some(st) = user {
+    if let Some(st) = user_attribute(a, file, path, last_off) {
         return Some(
             st.fields
                 .iter()
@@ -331,6 +289,156 @@ fn attribute_arg_cands(a: &Analysis, file: usize, start: usize) -> Option<Vec<Ca
             })
             .collect(),
     )
+}
+
+/// The `@a.b.name(` whose argument list holds the slot opened at `i`
+/// (`bytes[i - 1]` is its `(` or `,`): the offset of the `(`, the written
+/// path and the offset of its last segment. `None` outside an attribute.
+fn attr_call(bytes: &[u8], i: usize) -> Option<(usize, &str, u32)> {
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    // The unmatched `(` around the slot, skipping nested brackets and strings.
+    let mut depth = 0i32;
+    let mut open = None;
+    let mut j = i;
+    while j > 0 {
+        j -= 1;
+        match bytes[j] {
+            b')' | b']' | b'}' => depth += 1,
+            b'(' | b'[' | b'{' if depth > 0 => depth -= 1,
+            b'(' => {
+                open = Some(j);
+                break;
+            }
+            b'[' | b'{' | b';' => return None,
+            b'"' => {
+                while j > 0 && bytes[j - 1] != b'"' {
+                    j -= 1;
+                }
+                j = j.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+    let open = open?;
+    // `@a.b.name` right before the `(`.
+    let mut k = open;
+    while k > 0 && (is_ident(bytes[k - 1]) || bytes[k - 1] == b'.') {
+        k -= 1;
+    }
+    if k == 0 || bytes[k - 1] != b'@' || k == open {
+        return None;
+    }
+    let path = std::str::from_utf8(&bytes[k..open]).ok()?;
+    let last = path.rsplit('.').next()?;
+    Some((open, path, (open - last.len()) as u32))
+}
+
+/// The user `@attribute` struct named by the attribute path `path` whose
+/// last segment starts at `last_off`.
+fn user_attribute<'a>(a: &'a Analysis, file: usize, path: &str, last_off: u32) -> Option<&'a zell::hir::Struct> {
+    a.symbol_at(file, last_off).or_else(|| if path.contains('.') { None } else { global_name(a, file, path) }).and_then(|id| match a.index.symbol(id).key {
+        SymKey::Struct(sid) => a.hir.structs.get(sid as usize).filter(|st| st.is_attribute),
+        _ => None,
+    })
+}
+
+/// What an attribute parameter takes.
+#[derive(Clone, Copy, PartialEq)]
+enum AttrValue {
+    Bool,
+    Str,
+    Int,
+    /// Another type (a list of targets, a float, an enum ...): only
+    /// constants of that exact type are offered.
+    Other(Option<TypeId>),
+}
+
+/// Values in the slot after `name:` inside `@attr(...)`: `true` and `false`
+/// for a bool parameter, then the constants in scope whose type fits the
+/// parameter (attribute arguments are compile-time constants). Never
+/// functions or auto-import items. `None` when the caret is not in such a
+/// slot; an empty list when nothing fits (better than unrelated names).
+fn attribute_value_cands(a: &Analysis, file: usize, start: usize) -> Option<Vec<Cand>> {
+    let bytes = a.files.get(file)?.text.as_bytes();
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let skip_ws = |mut i: usize| {
+        while i > 0 && bytes[i - 1].is_ascii_whitespace() {
+            i -= 1;
+        }
+        i
+    };
+    // `name :` right before the caret word, after a `(` or `,`.
+    let mut i = skip_ws(start);
+    if i == 0 || bytes[i - 1] != b':' {
+        return None;
+    }
+    i = skip_ws(i - 1);
+    let name_end = i;
+    while i > 0 && is_ident(bytes[i - 1]) {
+        i -= 1;
+    }
+    if i == name_end {
+        return None;
+    }
+    let pname = std::str::from_utf8(&bytes[i..name_end]).ok()?;
+    let slot = skip_ws(i);
+    if slot == 0 || !matches!(bytes[slot - 1], b'(' | b',') {
+        return None;
+    }
+    let (_, path, last_off) = attr_call(bytes, slot)?;
+
+    let types = &a.hir.types;
+    let want = if let Some(st) = user_attribute(a, file, path, last_off) {
+        let f = st.fields.iter().find(|f| f.name == pname)?;
+        match types.get(f.ty) {
+            Type::Bool => AttrValue::Bool,
+            Type::String => AttrValue::Str,
+            Type::Int(_) => AttrValue::Int,
+            _ => AttrValue::Other(Some(f.ty)),
+        }
+    } else {
+        match builtin_params(path).iter().find(|(n, _)| *n == pname)?.1 {
+            PKind::Bool => AttrValue::Bool,
+            PKind::Str => AttrValue::Str,
+            PKind::Int => AttrValue::Int,
+            PKind::Targets => AttrValue::Other(None),
+        }
+    };
+    let fits = |ty: TypeId| match want {
+        AttrValue::Bool => matches!(types.get(ty), Type::Bool),
+        AttrValue::Str => matches!(types.get(ty), Type::String),
+        AttrValue::Int => matches!(types.get(ty), Type::Int(_)),
+        AttrValue::Other(t) => t == Some(ty),
+    };
+
+    let mut out = Vec::new();
+    if want == AttrValue::Bool {
+        for (n, v) in ["true", "false"].iter().enumerate() {
+            out.push(Cand { item: plain(v, CompletionItemKind::KEYWORD, Some("bool")), rank: R_LOCAL, order: n as u32 });
+        }
+    }
+    // Constants of the own namespace and of glob imports.
+    let Some(Some(info)) = a.index.files.get(file) else { return Some(out) };
+    let mut seen = HashSet::new();
+    let mut add = |name: &str, id: SymbolId, rank: u8, out: &mut Vec<Cand>| {
+        let s = a.index.symbol(id);
+        if s.kind == SymbolKind::Const && s.ty.is_some_and(fits) && seen.insert(name.to_string()) {
+            out.push(Cand::new(item(a, name, id), rank));
+        }
+    };
+    for (name, id) in a.index.ns_members.get(&info.namespace).into_iter().flatten() {
+        add(name, *id, R_OWN_NS, &mut out);
+    }
+    for imp in &info.imports {
+        if let zell::sema::index::ImportInfo::Glob(ns) = imp {
+            for (name, id) in a.index.ns_members.get(ns).into_iter().flatten() {
+                if exported(name) {
+                    add(name, *id, R_IMPORTED, &mut out);
+                }
+            }
+        }
+    }
+    Some(out)
 }
 
 /// Field-name completion inside a struct literal, with the declared field

@@ -232,3 +232,62 @@ fn completion_on_fallible_weak_and_type_parameter_receivers() {
         assert_eq!(labels(&l), *want, "{line}");
     }
 }
+
+const ATTR_SRC: &str = "namespace app
+
+const Debug = true
+const Title = \"t\"
+const Count = 3
+
+func trim(s string) string {
+    return s
+}
+
+@attribute
+struct label {
+    visible bool
+    title string
+}
+
+struct User {
+    // fields
+    Name string
+}
+";
+
+/// A value slot of an attribute parameter: `true`/`false` for a bool,
+/// constants of the parameter's type, never functions or auto-import items.
+#[test]
+fn completion_in_attribute_parameter_values() {
+    let (dir, uri) = project_with("main.zl", ATTR_SRC);
+    let mut c = Client::start(&dir);
+    c.open(&uri, ATTR_SRC);
+    let anchor = "    // fields";
+    let no_noise = |l: &CompletionList| {
+        assert!(!l.items.iter().any(|i| i.additional_text_edits.is_some() || i.kind == Some(CompletionItemKind::FUNCTION)), "{:?}", labels(l));
+    };
+    // The report's case: `@json(name: "name", omitEmpty: tr|)`.
+    let line = "    @json(name: \"name\", omitEmpty: tr";
+    let l = list_at(&mut c, &uri, 2, ATTR_SRC, anchor, line, line.len());
+    assert_eq!(labels(&l), ["true"], "{:?}", labels(&l));
+    // An empty bool slot: true, false and the bool constant only.
+    let line = "    @json(omitEmpty: ";
+    let l = list_at(&mut c, &uri, 3, ATTR_SRC, anchor, line, line.len());
+    assert_eq!(labels(&l), ["true", "false", "Debug"], "{:?}", labels(&l));
+    no_noise(&l);
+    // A string slot: the string constant, no literals or other names.
+    let line = "    @json(name: ";
+    let l = list_at(&mut c, &uri, 4, ATTR_SRC, anchor, line, line.len());
+    assert_eq!(labels(&l), ["Title"], "{:?}", labels(&l));
+    // A user @attribute: its field types decide.
+    let line = "    @label(title: \"x\", visible: ";
+    let l = list_at(&mut c, &uri, 5, ATTR_SRC, anchor, line, line.len());
+    assert_eq!(labels(&l), ["true", "false", "Debug"], "{:?}", labels(&l));
+    let line = "    @label(title: ";
+    let l = list_at(&mut c, &uri, 6, ATTR_SRC, anchor, line, line.len());
+    assert_eq!(labels(&l), ["Title"], "{:?}", labels(&l));
+    // Parameter names still come first in a name slot.
+    let line = "    @json(";
+    let l = list_at(&mut c, &uri, 7, ATTR_SRC, anchor, line, line.len());
+    assert_eq!(labels(&l), ["name", "omitEmpty", "skip"], "{:?}", labels(&l));
+}
