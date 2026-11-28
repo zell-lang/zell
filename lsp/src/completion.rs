@@ -157,6 +157,11 @@ pub(crate) fn completions(a: &Analysis, file: usize, off: u32, caps: CompletionC
     while end < bytes.len() && is_ident_byte(bytes[end]) {
         end += 1;
     }
+    // `import a.b|`: namespace paths only, the dotted path replaced whole.
+    if let Some(path_start) = import_path_start(&text[line_start..off]).map(|s| line_start + s) {
+        let cands = import_cands(a, file);
+        return finish(a, file, cands, &text[path_start..off], Span::new(path_start as u32, off as u32), end as u32, false, caps);
+    }
     let after_dot = start > 0 && bytes[start - 1] == b'.' && !(start >= 2 && bytes[start - 2] == b'.');
     let cands = if after_dot {
         let items = member_items(a, file, start);
@@ -181,6 +186,55 @@ pub(crate) fn completions(a: &Analysis, file: usize, off: u32, caps: CompletionC
     let rest = text[end..].trim_start_matches([' ', '\t']);
     let call_ok = !rest.starts_with('(');
     finish(a, file, cands, &text[start..off], Span::new(start as u32, off as u32), end as u32, call_ok, caps)
+}
+
+/// Where the namespace path starts when `line` (the text of the line up to
+/// the caret) is `import ` followed by a partial dotted path (`net.ht`).
+fn import_path_start(line: &str) -> Option<usize> {
+    let lead = line.len() - line.trim_start().len();
+    let rest = line[lead..].strip_prefix("import")?;
+    let gap = rest.len() - rest.trim_start().len();
+    if gap == 0 {
+        return None;
+    }
+    let path = &rest[gap..];
+    if !path.bytes().all(|b| is_ident_byte(b) || b == b'.') {
+        return None;
+    }
+    Some(line.len() - path.len())
+}
+
+/// The namespaces `import` can name: the std ones, the project's other
+/// namespaces and those of its dependencies; not the file's own namespace
+/// and not one the file already imports. Labels are full paths.
+fn import_cands(a: &Analysis, file: usize) -> Vec<Cand> {
+    let mut skip: HashSet<String> = HashSet::new();
+    if let Some(Some(info)) = a.index.files.get(file) {
+        skip.insert(info.namespace.clone());
+        for imp in &info.imports {
+            match imp {
+                zell::sema::index::ImportInfo::Glob(ns) => {
+                    skip.insert(ns.clone());
+                }
+                zell::sema::index::ImportInfo::Named(_, id) => {
+                    skip.insert(a.index.symbol(*id).full_name.to_string());
+                }
+            }
+        }
+    }
+    let mut paths: Vec<&String> = a.index.ns_members.keys().filter(|p| !p.is_empty() && !skip.contains(p.as_str())).collect();
+    paths.sort();
+    paths
+        .into_iter()
+        .enumerate()
+        .map(|(n, path)| {
+            let it = match a.index.lookup(&SymKey::Ns(path.clone())) {
+                Some(id) => item(a, path, id),
+                None => plain(path, CompletionItemKind::MODULE, None),
+            };
+            Cand { item: it, rank: R_IMPORTED, order: n as u32 }
+        })
+        .collect()
 }
 
 /// Candidates for a direct `@name`. User attributes are offered only when

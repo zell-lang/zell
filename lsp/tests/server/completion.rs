@@ -291,3 +291,50 @@ fn completion_in_attribute_parameter_values() {
     let l = list_at(&mut c, &uri, 7, ATTR_SRC, anchor, line, line.len());
     assert_eq!(labels(&l), ["name", "omitEmpty", "skip"], "{:?}", labels(&l));
 }
+
+const IMPORT_SRC: &str = "namespace app
+
+import io
+
+struct Account {
+    Id int
+}
+
+struct Bank {
+    accounts []Account
+}
+
+func Describe(a Account) string {
+    return \"\"
+}
+
+func main() {
+    println(Describe(Account{}))
+}
+";
+
+/// After `import `: namespace paths only (std, the project's others,
+/// dependencies), not the own namespace, already imported ones, the
+/// package's symbols, builtins or keywords.
+#[test]
+fn completion_after_import() {
+    let (dir, uri) = project_with("main.zl", IMPORT_SRC);
+    let mut c = Client::start(&dir);
+    c.open(&uri, IMPORT_SRC);
+    let l = list_at(&mut c, &uri, 2, IMPORT_SRC, "import io", "import ", 7);
+    let ls = labels(&l);
+    for want in ["strings", "net", "net.http", "encoding.json"] {
+        assert!(ls.contains(&want), "no {want}: {ls:?}");
+    }
+    for not in ["io", "app", "Account", "Bank", "Describe", "bool", "byte", "any", "append", "delete", "func", "println"] {
+        assert!(!ls.contains(&not), "{not} offered: {ls:?}");
+    }
+    assert!(l.items.iter().all(|i| i.kind == Some(CompletionItemKind::MODULE)), "{ls:?}");
+    // A partial dotted path: the whole path is replaced.
+    let l = list_at(&mut c, &uri, 3, IMPORT_SRC, "import io", "import net.ht", 13);
+    let it = find(&l, "net.http");
+    let (text, range) = new_text(it);
+    assert_eq!(text, "net.http");
+    assert_eq!((range.start.character, range.end.character), (7, 13));
+    assert!(!labels(&l).contains(&"strings"), "{:?}", labels(&l));
+}
