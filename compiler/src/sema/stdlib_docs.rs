@@ -386,7 +386,6 @@ pub const CONST_DOCS: &[(&str, &str)] = &[
     ("database.sql.Placeholder*", "Placeholder style of a driver: `?` or `$1`."),
     ("data.redis.Nil", "Nil is returned when a key does not exist (Redis nil reply)."),
     ("data.redis.Err*", "Sentinel Redis client error (`errors.Is`)."),
-    ("data.kafka.Err*", "Sentinel Kafka client error (`errors.Is`)."),
     ("cloud.s3.Err*", "Sentinel S3 error mapped from the service error code (`errors.Is`)."),
     ("cloud.blob.ErrNotFound", "ErrNotFound is returned for a missing object in any blob store."),
     ("compress.*", "Compression level (0-9, -1 for the default)."),

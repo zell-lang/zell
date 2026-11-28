@@ -278,7 +278,6 @@ pub const NAMESPACES: &[&str] = &[
     // >>> tier 3b stdlib (docs/STDLIB.md level 3b: infrastructure clients)
     "data",
     "data.redis",
-    "data.kafka",
     "cloud",
     "cloud.s3",
     "cloud.blob",
@@ -622,8 +621,6 @@ pub const CONSTS: &[(&str, &str, StdConst)] = &[
     ("data.redis", "ErrTxFailed", StdConst::Error("zell_data_redis_err_tx_failed")),
     ("data.redis", "ErrPoolTimeout", StdConst::Error("zell_data_redis_err_pool_timeout")),
     ("data.redis", "ErrCrossSlot", StdConst::Error("zell_data_redis_err_cross_slot")),
-    ("data.kafka", "ErrClosed", StdConst::Error("zell_data_kafka_err_closed")),
-    ("data.kafka", "ErrNoBrokers", StdConst::Error("zell_data_kafka_err_no_brokers")),
     ("cloud.s3", "ErrNoSuchKey", StdConst::Error("zell_cloud_s3_err_no_such_key")),
     ("cloud.s3", "ErrNoSuchBucket", StdConst::Error("zell_cloud_s3_err_no_such_bucket")),
     ("cloud.s3", "ErrAccessDenied", StdConst::Error("zell_cloud_s3_err_access_denied")),
@@ -1221,8 +1218,6 @@ pub const FUNCS: &[StdFunc] = &[
     f!("data", "rtAppend", "[]byte, []byte", "[]byte", "zell_data_rt_append"),
     f!("data", "rtAppendStr", "[]byte, string", "[]byte", "zell_data_rt_append_str"),
     f!("data", "rtCrc16", "string", "int", "zell_data_rt_crc16"),
-    f!("data", "rtCrc32c", "int, []byte", "int", "zell_data_rt_crc32c"),
-    f!("data", "rtMurmur2", "[]byte", "int", "zell_data_rt_murmur2"),
     // <<< tier 3b stdlib externs
     // math.big limb arithmetic (std_math_big.c)
     f!("math.big", "rtAdd", "[]uint32, []uint32", "[]uint32", "zell_math_big_rt_add"),

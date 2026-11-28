@@ -3504,20 +3504,18 @@ expanded once into a process-wide buffer on the first dictionary reference.
 
 ## 24. Tier-3b infrastructure clients (redis, kafka, s3, blob)
 
-`data.redis`, `data.kafka`, `cloud.s3` and `cloud.blob` are
-Zell (`compiler/src/sema/stdlib_src/{redis,redis_route,redis_client,kafka,
-kafka_producer,kafka_consumer,kafka_admin,s3,s3_multi,blob}.zl`) over
+`data.redis`, `cloud.s3` and `cloud.blob` are
+Zell (`compiler/src/sema/stdlib_src/{redis,redis_route,redis_client,s3,
+s3_multi,blob}.zl`) over
 net, net.tls, net.http and crypto. The C part is
 `src/std_infra.c` (tests: `tests/test_infra.c`): sentinels and four byte
 helpers, Zell namespace `data` (internal, names start with `rt`).
 
 | Zell | C | Semantics |
 |---|---|---|
-| `data.rtAppend(a, b []byte) []byte` | `zell_data_rt_append(const zell_slice *a, const zell_slice *b, zell_slice *out)` | Go's `append(a, b...)`: `out` (+1) shares `a`'s backing when it has room, else grows it (amortized); used by the RESP writer and the Kafka encoder |
+| `data.rtAppend(a, b []byte) []byte` | `zell_data_rt_append(const zell_slice *a, const zell_slice *b, zell_slice *out)` | Go's `append(a, b...)`: `out` (+1) shares `a`'s backing when it has room, else grows it (amortized); used by the RESP writer |
 | `data.rtAppendStr(a []byte, s string) []byte` | `zell_data_rt_append_str` | the same with the bytes of a string |
 | `data.rtCrc16(s string) int` | `zell_data_rt_crc16` | CRC16/XMODEM (poly 0x1021, init 0); `redis.HashSlot` takes it mod 16384 |
-| `data.rtCrc32c(crc int, b []byte) int` | `zell_data_rt_crc32c` | CRC-32C (Castagnoli, reflected 0x82F63B78), slicing-by-8, continuing `crc` (0 to start); record batch v2 checksums. `uint32_t zell__crc32c(uint32_t, const uint8_t *, size_t)` is the same for C callers |
-| `data.rtMurmur2(b []byte) int` | `zell_data_rt_murmur2` | the Kafka Java client's `Utils.murmur2` (seed 0x9747b28c) as a signed 32-bit value; the default partitioner is `(murmur2 & 0x7fffffff) % n` |
 
 Sentinels (`StdConst::Error`, immortal, `errors.Is`):
 
@@ -3528,7 +3526,6 @@ Sentinels (`StdConst::Error`, immortal, `errors.Is`):
 | `redis.ErrTxFailed` | `zell_data_redis_err_tx_failed()` | `redis: transaction failed (a watched key changed)` |
 | `redis.ErrPoolTimeout` | `zell_data_redis_err_pool_timeout()` | `redis: connection pool timeout` |
 | `redis.ErrCrossSlot` | `zell_data_redis_err_cross_slot()` | `redis: keys of the command map to different cluster slots` |
-| `kafka.ErrClosed` / `kafka.ErrNoBrokers` | `zell_data_kafka_err_closed()` / `_no_brokers()` | `kafka: client is closed` / `kafka: no broker is reachable` |
 | `s3.ErrNoSuchKey`, `ErrNoSuchBucket`, `ErrAccessDenied`, `ErrPreconditionFailed` | `zell_cloud_s3_err_no_such_key()` ... `_precondition()` | `s3: NoSuchKey` ... ; an `s3.Error` with one of these codes is built with `net.rtOpError` (16.3): its text is `s3: <message> (<resource>)`, its inner error the sentinel and its payload the boxed `s3.Error` (`errors.As`) |
 | `blob.ErrNotFound` | `zell_cloud_blob_err_not_found()` | `blob: not found` |
 
@@ -3541,11 +3538,5 @@ Design notes (the authoritative API is DESIGN.md, «Данные и формат
   `Exec` (`zell_task_rt_waker`, 10.10). Subscriptions own a connection
   read by a background task; their callbacks and the Sentinel watcher hold
   the router through `weak` pointers so that `Close` frees everything.
-- **Kafka** broker connections serialize requests (one in flight per
-  connection, a `task.Mutex`); a client keeps separate connections per
-  purpose (general, fetch, group) so a long-polling Fetch never delays a
-  Heartbeat. The heartbeat task sleeps on a `task.Delay` that `Close`
-  fires early (`zell_task_rt_fire`); it does not use a cancellation scope,
-  which would keep the creating task — and the consumer it returns — alive.
 - **S3** request bodies are in memory (`net.http` sends strings), so
   the payload is hashed; large objects go through multipart uploads.

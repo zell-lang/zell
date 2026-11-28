@@ -14,11 +14,11 @@ yet; `data` is plain library code (no compiler support), ready to move.
 | `mysql`, `mssql`, `oracle` | drivers for MySQL/MariaDB, SQL Server, Oracle | new |
 | `migrate` | schema migration tool (executable) | `std/data/data_migrate.zl` |
 | `redis` | Redis client | `std/data/redis` |
-| `kafka` | Kafka client | `std/data/kafka` |
+| `kafka` | Kafka client | moved 2026-11-28 (was `std/data/kafka`) |
 | `s3` | S3 client | `std/cloud/s3` |
 | `blob` | blob storage abstraction | `std/cloud/blob` |
 | `template` | text templates | `std/text/template` |
-| `web` | routing, DI, middleware, binding, OpenAPI (see CLAUDE.md, `web-in-tree`) | tag `web-in-tree` |
+| `web` | routing, DI, middleware, binding, OpenAPI | moved 2026-11-28 (from the tag `web-in-tree`) |
 
 Stays in stdlib: `log`, `diag`, and every other root in `STD_ROOTS`
 (`compiler/src/sema/stdlib.rs`) not listed above.

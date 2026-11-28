@@ -12,7 +12,7 @@
 //! `cli`, `testing`, `embed`), and the tier 3 modules (`database.sql`
 //! with the `postgres` and `sqlite` drivers, `net.mail`,
 //! `crypto.kdf/password`, RSA key generation), and the tier 3b
-//! infrastructure clients (`data.redis`, `data.kafka`, `cloud.s3`,
+//! infrastructure clients (`data.redis`, `cloud.s3`,
 //! `cloud.blob`; C helpers in `runtime/src/std_infra.c`). The sources live in `sema/stdlib_src/*.zl`; like
 //! `collections` ([`super::collections`]) they are parsed once per
 //! process and registered as stdlib templates, so only what a program uses
@@ -108,10 +108,6 @@ pub(crate) const MODULES: &[(&str, &str, &str)] = &[
     ("data.redis", "redis.zl", include_str!("stdlib_src/redis.zl")),
     ("data.redis", "redis_route.zl", include_str!("stdlib_src/redis_route.zl")),
     ("data.redis", "redis_client.zl", include_str!("stdlib_src/redis_client.zl")),
-    ("data.kafka", "kafka.zl", include_str!("stdlib_src/kafka.zl")),
-    ("data.kafka", "kafka_producer.zl", include_str!("stdlib_src/kafka_producer.zl")),
-    ("data.kafka", "kafka_consumer.zl", include_str!("stdlib_src/kafka_consumer.zl")),
-    ("data.kafka", "kafka_admin.zl", include_str!("stdlib_src/kafka_admin.zl")),
     ("cloud.s3", "s3.zl", include_str!("stdlib_src/s3.zl")),
     ("cloud.s3", "s3_multi.zl", include_str!("stdlib_src/s3_multi.zl")),
     ("cloud.blob", "blob.zl", include_str!("stdlib_src/blob.zl")),

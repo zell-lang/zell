@@ -13,11 +13,3 @@ extern func rtAppendStr(a []byte, b string) []byte
 // Internal runtime primitive (used by the Zell sources of this namespace).
 // C: zell_data_rt_crc16 (runtime/src/std_*.c).
 extern func rtCrc16(a string) int
-
-// Internal runtime primitive (used by the Zell sources of this namespace).
-// C: zell_data_rt_crc32c (runtime/src/std_*.c).
-extern func rtCrc32c(a int, b []byte) int
-
-// Internal runtime primitive (used by the Zell sources of this namespace).
-// C: zell_data_rt_murmur2 (runtime/src/std_*.c).
-extern func rtMurmur2(a []byte) int
