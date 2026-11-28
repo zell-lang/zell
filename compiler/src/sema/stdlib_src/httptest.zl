@@ -138,6 +138,18 @@ async func Serve(h net.http.Handler, req *net.http.Request) *net.http.Response {
         rec = NewRecorder()
         rec.Text(500, "500 Internal Server Error: " + err.Message() + "\n")
     }
+    // A SendFile body becomes Body, read the way the server would send it.
+    if rec.file != "" {
+        var text = try io.ReadFile(rec.file) else ""
+        var end = rec.fileOff + rec.fileLen
+        if end > len(text) {
+            end = len(text)
+        }
+        if rec.fileOff <= end {
+            rec.Body = text[rec.fileOff..end]
+        }
+        rec.file = ""
+    }
     return rec
 }
 
