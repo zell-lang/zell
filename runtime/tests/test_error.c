@@ -140,6 +140,18 @@ TEST(errno_sentinel) {
     zell_release(p);
 }
 
+/* Paths in traces are printed relative to the working directory: the compiler
+ * gives them with '/', the OS may give the directory with '\' (Windows). */
+const char *zell__path_under(const char *file, const char *dir);
+TEST(path_under) {
+    assert(strcmp(zell__path_under("/w/app/a.zl", "/w/app"), "a.zl") == 0);
+    assert(strcmp(zell__path_under("C:/w/app/src/a.zl", "C:\\w\\app"), "src/a.zl") == 0);
+    assert(strcmp(zell__path_under("C:\\w\\app\\a.zl", "C:/w/app"), "a.zl") == 0);
+    assert(strcmp(zell__path_under("/w/apple/a.zl", "/w/app"), "/w/apple/a.zl") == 0);
+    assert(strcmp(zell__path_under("/w/app", "/w/app"), "/w/app") == 0);
+    assert(strcmp(zell__path_under("rel/a.zl", "/w"), "rel/a.zl") == 0);
+}
+
 int main(void) {
     printf("test_error\n");
     int64_t live = zell_live_objects();
@@ -149,6 +161,7 @@ int main(void) {
     RUN(trace);
     RUN(trace_cow_and_overflow);
     RUN(errno_sentinel);
+    RUN(path_under);
     int64_t live2 = zell_live_objects();
     RUN(sentinel);
     assert(live2 == live);

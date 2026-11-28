@@ -391,6 +391,8 @@ ZELL_HIDDEN int32_t zell__task_dbg_id(const zell_task *t);
 ZELL_HIDDEN void zell__task_set_dbg_id(zell_task *t, int32_t id);
 ZELL_HIDDEN zell_task *zell__task_parent(zell_task *t);
 ZELL_HIDDEN zell_task *zell__task_awaiter(zell_task *t);
+/* `file` relative to `dir` when under it ('/' and '\\' match), else `file` (lines.c). */
+ZELL_HIDDEN const char *zell__path_under(const char *file, const char *dir);
 
 #define ZELL_ROUND8(n) (((n) + 7) & ~(int64_t)7)
 

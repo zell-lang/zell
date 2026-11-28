@@ -158,7 +158,21 @@ const char *zell__lines_shown(const char *file) {
         }
     }
     if (st != 2 || !g_cwd) return file;
-    size_t n = strlen(g_cwd);
-    if (n > 1 && strncmp(file, g_cwd, n) == 0 && (file[n] == '/' || file[n] == '\\') && file[n + 1]) return file + n + 1;
+    return zell__path_under(file, g_cwd);
+}
+
+/* `file` relative to `dir` when it lies under it, else `file`. The compiler
+ * prints source paths with '/' on every host (DESIGN.md "Трасса ошибки"),
+ * while the working directory comes back with the native separator, so
+ * '/' and '\\' match each other here. */
+const char *zell__path_under(const char *file, const char *dir) {
+    if (!file || !dir) return file;
+    size_t n = 0;
+    for (; dir[n]; n++) {
+        char a = file[n], b = dir[n];
+        bool sa = a == '/' || a == '\\', sb = b == '/' || b == '\\';
+        if (a != b && !(sa && sb)) return file;
+    }
+    if (n > 1 && (file[n] == '/' || file[n] == '\\') && file[n + 1]) return file + n + 1;
     return file;
 }

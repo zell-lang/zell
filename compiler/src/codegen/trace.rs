@@ -42,7 +42,7 @@ impl<'a, 'ctx> CodeGen<'a, 'ctx> {
             return None;
         }
         let src = self.prog.sources.get(f.file);
-        let file = src.map(|s| s.path.clone()).unwrap_or_else(|| "?".into());
+        let file = src.map(|s| crate::span::shown_path(&s.path).into_owned()).unwrap_or_else(|| "?".into());
         let line = src.map(|s| s.line_of(offset)).unwrap_or(0);
         let ns = &self.prog.namespaces[f.namespace.0 as usize].path;
         let func = f.full_name.strip_prefix(&format!("{ns}.")).unwrap_or(&f.full_name).to_string();

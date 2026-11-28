@@ -368,10 +368,7 @@ char *zell__plat_getcwd(int *err);
  * `cwd` when it is under it (absolute paths of dependencies, builds run
  * elsewhere), else as compiled. */
 static const char *site_file(const zell_error_site *s, const char *cwd) {
-    const char *f = s->file ? s->file : "?";
-    size_t n = cwd ? strlen(cwd) : 0;
-    if (n > 1 && strncmp(f, cwd, n) == 0 && (f[n] == '/' || f[n] == '\\') && f[n + 1]) return f + n + 1;
-    return f;
+    return zell__path_under(s->file ? s->file : "?", cwd);
 }
 
 static int loc_len(const zell_error_site *s, const char *cwd) {

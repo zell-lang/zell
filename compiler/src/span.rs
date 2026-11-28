@@ -22,6 +22,25 @@ impl Span {
     }
 }
 
+/// A source path as printed in diagnostics, error traces, panic backtraces
+/// and `Frame.File`: always with `/` separators, on every host (DESIGN.md
+/// "Ошибки"), so output and golden files are the same on every OS. File
+/// system APIs (`path.filepath`) keep the native separator.
+pub fn shown_path(path: &str) -> std::borrow::Cow<'_, str> {
+    if cfg!(windows) && path.contains('\\') {
+        path.replace('\\', "/").into()
+    } else {
+        path.into()
+    }
+}
+
+#[cfg(all(test, windows))]
+#[test]
+fn shown_path_uses_slashes() {
+    assert_eq!(shown_path(r"tests\spec\a.zl"), "tests/spec/a.zl");
+    assert_eq!(shown_path(r"C:\w\app\main.zl"), "C:/w/app/main.zl");
+}
+
 /// One loaded source file: path plus text, with line lookup.
 #[derive(Debug, Clone)]
 pub struct SourceFile {

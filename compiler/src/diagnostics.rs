@@ -149,7 +149,7 @@ impl Diagnostic {
             Some(code) => format!("{}[{code}]", self.severity.label()),
             None => self.severity.label().to_string(),
         };
-        let mut out = format!("{sev}: {}\n  --> {}:{line}:{col}\n", self.message, file.path);
+        let mut out = format!("{sev}: {}\n  --> {}:{line}:{col}\n", self.message, crate::span::shown_path(&file.path));
         let src = file.line_text(line);
         let width = line.to_string().len();
         let len = (self.span.end.saturating_sub(self.span.start)).max(1) as usize;
@@ -164,7 +164,7 @@ impl Diagnostic {
             match span {
                 Some(s) => {
                     let (l, c) = file.line_col(s.start);
-                    out.push_str(&format!("{:w$} = note: {note} ({}:{l}:{c})\n", "", file.path, w = width));
+                    out.push_str(&format!("{:w$} = note: {note} ({}:{l}:{c})\n", "", crate::span::shown_path(&file.path), w = width));
                 }
                 None => out.push_str(&format!("{:w$} = note: {note}\n", "", w = width)),
             }
@@ -174,7 +174,7 @@ impl Diagnostic {
             match f {
                 Some(f) => {
                     let (l, c) = f.line_col(span.start);
-                    out.push_str(&format!("{:w$} = note: {note} ({}:{l}:{c})\n", "", f.path, w = width));
+                    out.push_str(&format!("{:w$} = note: {note} ({}:{l}:{c})\n", "", crate::span::shown_path(&f.path), w = width));
                 }
                 None => out.push_str(&format!("{:w$} = note: {note}\n", "", w = width)),
             }

@@ -66,7 +66,7 @@ impl Names {
         let mut n = Names::default();
         for src in &prog.sources {
             let abs = crate::paths::canonical_or_absolute(Path::new(&src.path));
-            n.files.insert(abs.to_string_lossy().into_owned(), src.path.clone());
+            n.files.insert(abs.to_string_lossy().into_owned(), crate::span::shown_path(&src.path).into_owned());
         }
         for f in &prog.funcs {
             let Some(src) = prog.sources.get(f.file) else { continue };
@@ -75,7 +75,7 @@ impl Names {
             }
             let ns = &prog.namespaces[f.namespace.0 as usize].path;
             let name = f.full_name.strip_prefix(&format!("{ns}.")).unwrap_or(&f.full_name);
-            n.funcs.push((src.path.clone(), src.line_of(f.span.start), src.line_of(f.span.end.saturating_sub(1).max(f.span.start)), name.to_string()));
+            n.funcs.push((crate::span::shown_path(&src.path).into_owned(), src.line_of(f.span.start), src.line_of(f.span.end.saturating_sub(1).max(f.span.start)), name.to_string()));
         }
         n
     }
