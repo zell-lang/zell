@@ -169,10 +169,11 @@ jobs:
         with:
           ref: ${{ needs.meta.outputs.ref }}
       - name: LLVM 23
-        run: brew install llvm
+        run: brew install llvm lld
       - name: Link inputs (runtimes built against the SDK)
         run: |
           export CLANG="$(brew --prefix llvm)/bin/clang"
+          export PATH="$(brew --prefix lld)/bin:$PATH"  # Homebrew ships ld.lld in its own formula
           ./scripts/bundle-targets.sh --prebuilt aarch64-apple-darwin x86_64-apple-darwin
           ./scripts/bundle-targets.sh --check-darwin-tbd
           cat build/targets/*/BUNDLE

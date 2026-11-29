@@ -163,8 +163,8 @@ jobs:
           path: build/targets
       - name: libSystem.tbd against the SDK
         run: |
-          brew install llvm
-          CLANG="$(brew --prefix llvm)/bin/clang" ./scripts/bundle-targets.sh --out build/targets --check-darwin-tbd
+          brew install llvm lld
+          PATH="$(brew --prefix lld)/bin:$PATH" CLANG="$(brew --prefix llvm)/bin/clang" ./scripts/bundle-targets.sh --out build/targets --check-darwin-tbd
       - name: Cache of bin/lld for macOS
         uses: actions/cache@v4
         with:
