@@ -63,7 +63,7 @@ fn check_example(name: &str) {
     let dir = std::env::temp_dir().join(format!("zell-net-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join(name);
-    let b = Command::new(env!("CARGO_BIN_EXE_zell")).arg("build").arg(&src).arg("-o").arg(&exe).arg("--leak-check").output().unwrap();
+    let b = Command::new(env!("CARGO_BIN_EXE_zell")).arg("build").arg(&src).arg("-o").arg(&exe).arg("--leak-check").env("ZELL_TARGETS", repo().join("runtime")).output().unwrap();
     assert!(b.status.success(), "build of {name} failed:\n{}", String::from_utf8_lossy(&b.stderr));
     for workers in ["1", "2", "8"] {
         for _ in 0..3 {
@@ -128,7 +128,7 @@ fn ten_thousand_concurrent_connections() {
     let dir = std::env::temp_dir().join(format!("zell-net-{}-many", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join("many");
-    let b = Command::new(env!("CARGO_BIN_EXE_zell")).arg("build").arg(&src).arg("-o").arg(&exe).arg("--leak-check").output().unwrap();
+    let b = Command::new(env!("CARGO_BIN_EXE_zell")).arg("build").arg(&src).arg("-o").arg(&exe).arg("--leak-check").env("ZELL_TARGETS", repo().join("runtime")).output().unwrap();
     assert!(b.status.success(), "build failed:\n{}", String::from_utf8_lossy(&b.stderr));
     for workers in ["1", "4"] {
         let mut child = Command::new(&exe)
@@ -177,7 +177,7 @@ fn build_fixture(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("zell-h2-{}-{name}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let exe = dir.join(name);
-    let b = Command::new(env!("CARGO_BIN_EXE_zell")).arg("build").arg(&src).arg("-o").arg(&exe).arg("--leak-check").output().unwrap();
+    let b = Command::new(env!("CARGO_BIN_EXE_zell")).arg("build").arg(&src).arg("-o").arg(&exe).arg("--leak-check").env("ZELL_TARGETS", repo().join("runtime")).output().unwrap();
     assert!(b.status.success(), "build of {name} failed:\n{}", String::from_utf8_lossy(&b.stderr));
     built.insert(name.to_string(), exe.clone());
     exe
@@ -207,6 +207,19 @@ fn start_zell_server(workers: &str) -> ZellServer {
             _ => panic!("unexpected server output {line:?}"),
         }
     }
+    // The ports are printed after Listen(); wait until the server answers,
+    // so a listener that is up but has not started accepting is not a dial
+    // error in the client.
+    let mut ready = false;
+    for _ in 0..200 {
+        let probe = Command::new("curl").args(["-s", "--max-time", "2"]).arg(format!("http://127.0.0.1:{h2c}/hello")).output().unwrap();
+        if String::from_utf8_lossy(&probe.stdout).contains("hello via HTTP/1.1") {
+            ready = true;
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(ready, "the fixture server on {h2c} does not answer");
     ZellServer { child, h2c, tls, stderr }
 }
 
