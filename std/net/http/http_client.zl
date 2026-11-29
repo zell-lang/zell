@@ -1033,6 +1033,10 @@ async func transportRoundTrip(
             br.mode = 3
         } else if headerHas(res.Headers, "Transfer-Encoding", "chunked") {
             br.mode = 1
+            // the trailer fields of the body land here when it ends
+            var trailers = map[string]string{}
+            res.Trailers = trailers
+            br.trail = trailers
         } else if res.Headers["Content-Length"] != "" {
             var n = rtAtoi(res.Headers["Content-Length"])
             if n < 0 {
@@ -1126,6 +1130,8 @@ struct BodyReader {
     closed  bool
     // HTTP/2: the stream's data channel
     h2 *h2stream
+    // the Trailer map of the response (filled at the end of a chunked body)
+    trail map[string]string
 
     // Up to n bytes of the (decoded) body; empty at the end.
     func Read(n int) Task<[]byte!> {
@@ -1197,7 +1203,11 @@ struct BodyReader {
 // The next raw (still encoded) piece of the body; empty at the end.
 async func bodyRaw(br *BodyReader, n int) []byte! {
     if br.h2 != nil {
-        return await h2ReadBody(br.h2, n)?
+        var piece = await h2ReadBody(br.h2, n)?
+        if len(piece) == 0 && br.trail != nil {
+            collectTrailers(br.h2, br.trail)
+        }
+        return piece
     }
     if br.mode == 3 || br.pc == nil {
         return []
@@ -1240,6 +1250,10 @@ async func bodyRaw(br *BodyReader, n int) []byte! {
                     if tr == "" {
                         break
                     }
+                    var colon = strings.Index(tr, ":")
+                    if colon > 0 && br.trail != nil {
+                        br.trail[CanonicalHeader(tr[..colon])] = strings.Trim(tr[colon + 1..])
+                    }
                 }
                 br.finish()
                 return []
@@ -1273,6 +1287,29 @@ async func bodyRaw(br *BodyReader, n int) []byte! {
     var out = bytes.Clone(b.buf[b.r..b.r + k])
     b.skip(k)
     return out
+}
+
+// Copies the trailer fields of a finished HTTP/2 stream into the
+// response's map.
+func collectTrailers(s *h2stream, into map[string]string) {
+    var fs []net.http.hpack.HeaderField = []
+    if s.h != nil {
+        task.rtLock(&s.h.guard)
+        fs = s.trailers
+        s.trailers = []
+        task.rtUnlock(&s.h.guard)
+    } else {
+        // h2forget dropped the stream when its body ended: the fields are
+        // final, no lock to take.
+        fs = s.trailers
+        s.trailers = []
+    }
+    if len(fs) == 0 {
+        return
+    }
+    for k, v in fieldsToHeaders(fs) {
+        into[k] = v
+    }
 }
 
 async func bodyRead(br *BodyReader, n int) []byte! {

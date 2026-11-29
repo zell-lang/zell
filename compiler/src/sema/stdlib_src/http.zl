@@ -636,6 +636,12 @@ struct Response {
     Status  int
     Headers map[string]string
     Body    string
+    // Trailers are the trailing header fields of the response: set on the
+    // server before the body ends (HTTP/2 always; HTTP/1.1 chunked, where
+    // the names are announced with a Trailer header when the body has not
+    // started), filled on the client once the body is read to its end.
+    // A SendFile body cannot carry them.
+    Trailers map[string]string
     // Client side: the protocol of the response ("HTTP/1.1", "HTTP/2.0").
     Proto string
     // Client side, for Client.Stream: the body, read incrementally
@@ -677,6 +683,36 @@ struct Response {
         if this.Headers != nil {
             delete(this.Headers, CanonicalHeader(name))
         }
+    }
+
+    // SetTrailer sets a trailing header field, sent after the body (HTTP/2
+    // and chunked HTTP/1.1). gRPC's grpc-status/grpc-message go here.
+    func SetTrailer(name string, value string) {
+        if this.Trailers == nil {
+            this.Trailers = map[string]string{}
+        }
+        this.Trailers[CanonicalHeader(name)] = value
+    }
+
+    // Trailer returns a trailing header field ("" if absent): on the client
+    // only after the body was read to its end.
+    func Trailer(name string) string {
+        return this.Trailers[CanonicalHeader(name)]
+    }
+
+    // The names of the trailers for a Trailer header (iteration order).
+    func trailerNames() string {
+        var b = strings.Builder{}
+        var first = true
+        for k, v in this.Trailers {
+            var _ = v
+            if !first {
+                b.Write(", ")
+            }
+            first = false
+            b.Write(k)
+        }
+        return b.String()
     }
 
     // Appends to the body.

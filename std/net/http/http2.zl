@@ -239,6 +239,8 @@ struct h2stream {
     sendWindow int
     // received
     fields     []net.http.hpack.HeaderField
+    // received after the body (trailers), with END_STREAM
+    trailers   []net.http.hpack.HeaderField
     gotHeaders bool
     body       []byte
     chunks     [][]byte
@@ -1169,8 +1171,23 @@ func h2responseFields(
     return fs
 }
 
+// The trailing HEADERS fields of a response: lowercase names, no
+// connection-specific fields and no Content-Length (RFC 9113 8.1).
+func h2trailerFields(res *Response) []net.http.hpack.HeaderField {
+    var fs []net.http.hpack.HeaderField = []
+    for k, v in res.Trailers {
+        var ck = rtCanonical(k)
+        if connectionSpecific(ck) || ck == "Content-Length" || ck == "Trailer" {
+            continue
+        }
+        fs = append(fs, net.http.hpack.HeaderField{Name: strings.ToLower(k), Value: v})
+    }
+    return fs
+}
+
 // Response.Flush / the end of a handler on HTTP/2: HEADERS once, then the
-// body written so far as DATA (END_STREAM when end).
+// body written so far as DATA (END_STREAM when end), then the trailing
+// HEADERS with END_STREAM when the response has trailers.
 async func h2Flush(s *h2stream, res *Response, end bool) void! {
     var h = s.h
     var w = res.w
@@ -1206,11 +1223,22 @@ async func h2Flush(s *h2stream, res *Response, end bool) void! {
     if w.headOnly || bodyless(status) {
         body = ""
     }
+    // The trailing fields end the stream in a HEADERS of their own, so the
+    // body must not carry END_STREAM.
+    var tr []net.http.hpack.HeaderField = []
+    if end {
+        tr = h2trailerFields(res)
+    }
+    var trailersAtEnd = end && len(tr) > 0
+    var last = end && !trailersAtEnd
     if !w.started {
         w.started = true
         var fs = h2responseFields(w, res, status, length)
         if len(body) == 0 {
-            await h2writeHeaders(h, s.id, fs, end, [])?
+            await h2writeHeaders(h, s.id, fs, last, [])?
+            if trailersAtEnd {
+                await h2writeHeaders(h, s.id, tr, true, [])?
+            }
             return
         }
         var data = strings.Bytes(body)
@@ -1224,17 +1252,26 @@ async func h2Flush(s *h2stream, res *Response, end bool) void! {
         if fits {
             // HEADERS and the whole body in one write
             var flags = 0
-            if end {
+            if last {
                 flags = 1
             }
             await h2writeHeaders(h, s.id, fs, false, frameBytes(0, flags, s.id, data))?
+            if trailersAtEnd {
+                await h2writeHeaders(h, s.id, tr, true, [])?
+            }
             return
         }
         await h2writeHeaders(h, s.id, fs, false, [])?
-        await h2sendData(h, s, data, end)?
+        await h2sendData(h, s, data, last)?
+        if trailersAtEnd {
+            await h2writeHeaders(h, s.id, tr, true, [])?
+        }
         return
     }
-    await h2sendData(h, s, strings.Bytes(body), end)?
+    await h2sendData(h, s, strings.Bytes(body), last)?
+    if trailersAtEnd {
+        await h2writeHeaders(h, s.id, tr, true, [])?
+    }
 }
 
 // A SendFile response on HTTP/2: HEADERS with the length, then the file
@@ -1506,14 +1543,21 @@ async func h2clientFrame(h *h2conn, f h2frame) void! {
             return
         }
         task.rtLock(&h.guard)
-        if !s.gotHeaders {
+        var trailing = s.gotHeaders
+        if !trailing {
             s.fields = fs
             s.gotHeaders = true
+        } else {
+            s.trailers = fs
         }
-        if (flags & 1) != 0 {
+        var ended = (flags & 1) != 0
+        if ended {
             s.ended = true
         }
         task.rtUnlock(&h.guard)
+        if trailing && !ended {
+            return h2err(1, "trailers without END_STREAM")
+        }
         s.ev.notify()
         return
     }
@@ -1618,13 +1662,15 @@ async func h2RoundTrip(
         h2forget(h, s)
         return H2Error{Code: s.resetCode, Stream: s.id, Reason: "stream reset"}
     }
+    var trailers = map[string]string{}
     var res = Response{
         Status: rtAtoi(pseudo(s.fields, ":status")),
         Headers: fieldsToHeaders(s.fields),
+        Trailers: trailers,
         Proto: "HTTP/2.0",
     }
     s.fields = []
-    var br = new BodyReader{h2: s, mode: 0}
+    var br = new BodyReader{h2: s, mode: 0, trail: trailers}
     if gz && res.Headers["Content-Encoding"] == "gzip" {
         br.gz = compress.gzip.NewReader()
         delete(res.Headers, "Content-Encoding")

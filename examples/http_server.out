@@ -5,5 +5,9 @@ hello, world!
 404 true
 405 GET
 500 500 Internal Server Error: database is down
+200 part1 part2 true abc123 yes
+ok true
+HTTP/2.0 part1 part2 true abc123 yes
+HTTP/2.0 ok 1
 error: GET https://127.0.0.1:1/: dial tcp 127.0.0.1:1: connection refused
 server stopped

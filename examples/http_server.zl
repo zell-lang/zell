@@ -27,6 +27,21 @@ async func main() void! {
         res.SetHeader("Location", "/hello/redirected")
         res.Status = 302
     })
+    // Trailers: a streamed (Flush) body is chunked on HTTP/1.1, so the
+    // fields go after the last chunk; HTTP/2 sends them on any response.
+    r.Get("/trail", async func(req *http.Request, res *http.Response) void! {
+        res.SetHeader("Content-Type", "text/plain")
+        res.SetTrailer("X-Checksum", "abc123")
+        res.Write("part1 ")
+        await res.Flush()?
+        res.Write("part2")
+        res.SetTrailer("X-After", "yes")
+    })
+    r.Get("/trail-once", async func(req *http.Request, res *http.Response) void! {
+        res.SetHeader("Content-Type", "text/plain")
+        res.SetTrailer("X-Once", "1")
+        res.Text(200, "ok")
+    })
 
     var srv = http.Server{Addr: "127.0.0.1:0", Handler: r}
     srv.Listen()?
@@ -51,6 +66,27 @@ async func main() void! {
 
     var f = await http.Get(base + "/fail")?
     print(f.Status, " ", f.Body)
+
+    // Trailers over HTTP/1.1: announced with Trailer, read after the body.
+    var g = await http.Get(base + "/trail")?
+    println(g.Status, g.Body, g.Header("Trailer") == "X-Checksum", g.Trailer("X-Checksum"), g.Trailer("X-After"))
+    // A Content-Length response cannot carry them.
+    var g1 = await http.Get(base + "/trail-once")?
+    println(g1.Body, g1.Trailer("X-Once") == "")
+
+    // The same routes over HTTP/2 (h2c): trailers on every response.
+    var h2srv = http.Server{Addr: "127.0.0.1:0", Handler: r, H2C: true}
+    h2srv.Listen()?
+    var h2serving = h2srv.Serve()
+    var t2 = new http.Transport{H2C: true}
+    var h2c = http.Client{Transport: t2, Timeout: 5000}
+    var h2base = fmt.Format("http://127.0.0.1:{0}", h2srv.Port())
+    var h = await h2c.Get(h2base + "/trail")?
+    println(h.Proto, h.Body, h.Header("Trailer") == "", h.Trailer("X-Checksum"), h.Trailer("X-After"))
+    var h3 = await h2c.Get(h2base + "/trail-once")?
+    println(h3.Proto, h3.Body, h3.Trailer("X-Once"))
+    await h2srv.Shutdown()
+    await h2serving?
 
     // https goes through net.tls; nothing listens on port 1
     try await http.Get("https://127.0.0.1:1/") catch err {

@@ -7,6 +7,16 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
 
 ### Done
 
+- **HTTP trailers in `net.http`** (the first stdlib step toward gRPC):
+  `Response.Trailers` + `SetTrailer`/`Trailer`, sent by the server after
+  the body on HTTP/2 (a trailing HEADERS with END_STREAM instead of
+  END_STREAM on DATA, all three body paths) and on chunked HTTP/1.1 (the
+  names go in a `Trailer` header when set before the body; a
+  Content-Length or SendFile body cannot carry them), received by the
+  client (h2 trailing HEADERS, required to end the stream; h1 chunked
+  trailer section) into the response map as the body is read to its end.
+  Covered by `examples/http_server.zl` with an h2c server and client
+  (h1 streamed, h1 with Content-Length refused, h2 streamed and plain).
 - **`diag.Snapshot()`** (`compiler/src/sema/stdlib_src/diag.zl`,
   `std/diag/diag.zl`): a structured copy of the metric registry
   (`MetricFamily`/`MetricSample`: name, help, kind, label names, histogram

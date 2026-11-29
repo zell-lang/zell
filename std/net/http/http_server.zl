@@ -579,6 +579,11 @@ async func flushResponse(res *Response) void! {
         if res.Headers == nil || res.Headers["Content-Type"] == "" {
             res.SetHeader("Content-Type", "text/plain; charset=utf-8")
         }
+        // Trailers set before the body starts are announced (RFC 9112
+        // 7.1.2); ones set while streaming go out unannounced.
+        if w.chunked && len(res.Trailers) > 0 && res.Headers["Trailer"] == "" {
+            res.SetHeader("Trailer", res.trailerNames())
+        }
         out = rtFormatHead(status, "", res.Headers, 0, flags, "")
     }
     if len(res.Body) > 0 && !w.headOnly && !bodyless(status) {
@@ -610,7 +615,12 @@ async func finishResponse(w *respWriter, res *Response) bool! {
             }
         }
         if w.chunked {
-            out += "0\r\n\r\n"
+            // the last chunk, then the trailer fields (RFC 9112 7.1)
+            out += "0\r\n"
+            for k, v in res.Trailers {
+                out += k + ": " + v + "\r\n"
+            }
+            out += "\r\n"
         }
         res.Body = ""
         if out != "" {
