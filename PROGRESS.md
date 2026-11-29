@@ -3,6 +3,55 @@
 Working log of what is done and what is next, newest first. The roadmap
 and the rules are in CLAUDE.md; this file is the state between sessions.
 
+## After 2026-11-29
+
+### Done
+
+- **`diag.Snapshot()`** (`compiler/src/sema/stdlib_src/diag.zl`,
+  `std/diag/diag.zl`): a structured copy of the metric registry
+  (`MetricFamily`/`MetricSample`: name, help, kind, label names, histogram
+  bounds, series) for exporters; `PrometheusText` stays the text form.
+- **Three new packages** (sources, tests, README and CI each; git repos
+  initialised and committed, not yet on GitHub):
+  - `mediator` — CQRS in the MediatR style: `Send<Q, R>` with pipeline
+    behaviors (`Ctx` shares values, the last registered is outermost),
+    `Publish<N>` notifications, handlers keyed by request -> response
+    type; 3/3 tests.
+  - `cron` — five fields, aliases, `@every`; `Schedule.Next` in UTC, one
+    task per job (a run never overlaps itself), `Stop` waits for running
+    jobs; 4/4 tests (next-run table, parse errors, live scheduler).
+  - `otel` — OpenTelemetry on top of `diag`: OTLP/HTTP JSON for
+    `/v1/traces` (the diag exporter, batched) and `/v1/metrics`
+    (`diag.Snapshot()` as sum/gauge/histogram every interval), while
+    `diag.PrometheusText` keeps serving `/metrics`; 3/3 tests over
+    `net.http.test` (JSON shape and a real collector).
+- **orders-service** (`C:\Users\dvislobokov\src\orders`, repo committed,
+  not yet on GitHub): showcase REST service — minimal API + 4 controllers,
+  CQRS writes with timing/log/audit behaviors, reads with `Join`,
+  `GroupBy`+`Sum`, a CTE (`ctx.Raw<T>`), two-statement paged list; audit
+  events to Kafka (or an in-process bus) and a worker that writes
+  `audit_events` and `daily_stats`; `/health/live` + `/health/ready`
+  (db + worker); Prometheus and OTLP at once; human console + JSON file
+  logs; HS256 bearer tokens with roles (`admin` for reports/audit); cron
+  (expire unpaid, nightly snapshot, bus heartbeat); OpenAPI 3.1 +
+  Swagger. e2e 3/3, live smoke: token -> 201 order -> 200 pay -> CTE
+  report -> metrics/OpenAPI, logs in both sinks.
+
+### Next
+
+1. **Create the GitHub repos** (the agent's `gh repo create` is blocked by
+   the auto-mode classifier; run by hand in each directory):
+   `gh repo create zell-lang/mediator --public --source=. --remote=origin --push`
+   and the same for `cron`, `otel`, `orders-service`; then
+   `git tag v1.0.0 && git push origin v1.0.0` for the three packages, and
+   switch the orders `zell.toml` from `path` to git dependencies.
+2. **Release after 0.2.2** for the package CI: `otel` needs
+   `diag.Snapshot`, which is not in the 0.2.2 stdlib (cron and mediator
+   build on it already). `gh workflow run inputs.yml`, then
+   `release.yml -f tag=vX.Y.Z -f dry_run=false`.
+3. The rest of the 2026-11-29 list (web leftovers, template/migrate,
+   #21, Windows issues, #19).
+
 ## 2026-11-29
 
 ### Done

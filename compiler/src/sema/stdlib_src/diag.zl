@@ -478,6 +478,65 @@ func PrometheusText() string {
     return b.String()
 }
 
+// One series of a metric family with its values (diag.Snapshot).
+struct MetricSample {
+    // LabelValues matches MetricFamily.LabelNames.
+    LabelValues []string
+    // Value of a counter or a gauge.
+    Value float
+    // Histogram: observations per MetricFamily.Buckets upper bound.
+    BucketCounts []int
+    Sum   float
+    Count int
+}
+
+// One metric family with its current series (diag.Snapshot).
+struct MetricFamily {
+    // Name, Help and Kind ("counter", "gauge" or "histogram").
+    Name string
+    Help string
+    Kind string
+    // LabelNames are the label names declared with the family.
+    LabelNames []string
+    // Buckets are the histogram upper bounds (empty for others).
+    Buckets []float
+    Samples []MetricSample
+}
+
+// Snapshot copies every registered metric family with its series: the
+// structured form of PrometheusText for exporters (OTLP, a metrics file).
+func Snapshot() []MetricFamily {
+    var r = registryOf()
+    rtLock()
+    var fams []*family = []
+    for f in r.families {
+        fams = append(fams, f)
+    }
+    rtUnlock()
+    var out []MetricFamily = []
+    for f in fams {
+        var fam = MetricFamily{Name: f.name, Help: f.help, Kind: f.kind}
+        for l in f.labels {
+            fam.LabelNames = append(fam.LabelNames, l)
+        }
+        for b in f.buckets {
+            fam.Buckets = append(fam.Buckets, b)
+        }
+        for s in f.series {
+            var smp = MetricSample{Value: s.value, Sum: s.sum, Count: s.count}
+            for v in s.values {
+                smp.LabelValues = append(smp.LabelValues, v)
+            }
+            for c in s.counts {
+                smp.BucketCounts = append(smp.BucketCounts, c)
+            }
+            fam.Samples = append(fam.Samples, smp)
+        }
+        out = append(out, fam)
+    }
+    return out
+}
+
 // An http handler function serving PrometheusText():
 // `router.Get("/metrics", diag.ServeMetrics)`.
 async func ServeMetrics(req *net.http.Request, res *net.http.Response) void! {
