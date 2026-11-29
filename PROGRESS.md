@@ -39,12 +39,14 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
 
 ### Next
 
-1. **Create the GitHub repos** (the agent's `gh repo create` is blocked by
-   the auto-mode classifier; run by hand in each directory):
-   `gh repo create zell-lang/mediator --public --source=. --remote=origin --push`
-   and the same for `cron`, `otel`, `orders-service`; then
-   `git tag v1.0.0 && git push origin v1.0.0` for the three packages, and
-   switch the orders `zell.toml` from `path` to git dependencies.
+1. **Create the GitHub repos** (the agent's `gh repo create`, `git tag`
+   and `git push` are blocked by the auto-mode classifier; run by hand):
+   `zell-lang/mediator` and `zell-lang/cron` exist (main pushed), their
+   `v1.0.0` tags are still local (`git push origin v1.0.0`); `otel` and
+   `orders-service` have no remote yet
+   (`gh repo create zell-lang/<name> --public --source=<dir> --remote=origin --push`).
+   Then switch the orders `zell.toml` from `path` to git dependencies
+   (`^1.0`) and build once from a clean `.zell/deps`.
 2. **Release after 0.2.2** for the package CI: `otel` needs
    `diag.Snapshot`, which is not in the 0.2.2 stdlib (cron and mediator
    build on it already). `gh workflow run inputs.yml`, then
