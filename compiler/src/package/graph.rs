@@ -492,12 +492,15 @@ impl Builder {
             let dir = crate::paths::canonical(&dir).map_err(|e| format!("cannot read {}: {e}", dir.display()))?;
             let lm = manifest::load_dir(&dir).map_err(|e| format!("{}@{}: {e}", s.module, s.version))?;
             let pkg = lm.manifest.package.clone().ok_or_else(|| format!("{}@{}: the manifest has no [package] section", s.module, s.version))?;
-            // The module of a member itself, reached through a dev-dependency
-            // that depends on it (a dialect package in the tests of the ORM it
-            // plugs into): the member stands for it, as a Go module's own path
-            // resolves to the module in its tests.
+            // A module that is a package of the project's own directories (a
+            // member or a path dependency: the same name and namespace root)
+            // is that local package. So a dev-dependency that depends on the
+            // member under test (a dialect package in the ORM's tests) gets the
+            // member, as a Go module's own path resolves to the module, and a
+            // path dependency stands for the module everywhere in the graph,
+            // like a Go `replace` with a local directory.
             let ns = pkg.namespace_root();
-            if let Some(m) = self.packages.iter().position(|q| q.member && q.name == pkg.name && q.namespace == ns) {
+            if let Some(m) = self.packages.iter().position(|q| matches!(q.source, Source::Path(_)) && q.name == pkg.name && q.namespace == ns) {
                 by_module.insert(s.module.clone(), m);
                 continue;
             }
@@ -519,8 +522,8 @@ impl Builder {
         }
         for s in &selected {
             let id = by_module[&s.module];
-            if self.packages[id].member {
-                continue; // a member's own dependencies come from its manifest
+            if matches!(self.packages[id].source, Source::Path(_)) {
+                continue; // a local package's dependencies come from its manifest
             }
             let deps: Vec<PkgId> = s.deps.iter().map(|r| by_module[&r.module]).collect();
             // Features requested by the module of its dependencies.
