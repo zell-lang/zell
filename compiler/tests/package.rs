@@ -844,3 +844,28 @@ fn library_types_with_sees_the_application_types() {
     let (out, _) = ok(&root.join("registry/app"), &["run"]);
     assert_eq!(out, "app.SendMail mail: sent\napp.Report report: reported\njobs.Cleanup cleanup: library job\n");
 }
+
+/// A package's own `*_test.zl` files may use its dev-dependencies: `zell
+/// check` checks them with those loaded, `zell build` leaves the tests out
+/// (it does not load dev-dependencies), `zell test` runs them.
+#[test]
+fn own_tests_use_dev_dependencies_only_where_they_are_loaded() {
+    ensure_runtime();
+    let root = std::env::temp_dir().join(format!("zell-pkg-devtests-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let w = |p: &str, s: &str| {
+        let f = root.join(p);
+        std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+        std::fs::write(f, s).unwrap();
+    };
+    w("helper/zell.toml", "[package]\nname = \"helper\"\nversion = \"0.1.0\"\nnamespace = \"helper\"\n");
+    w("helper/src/helper.zl", "namespace helper\n\nfunc Twice(n int) int {\n    return n * 2\n}\n");
+    w("kit/zell.toml", "[package]\nname = \"kit\"\nversion = \"0.1.0\"\nnamespace = \"kit\"\n\n[dev-dependencies]\nhelper = { path = \"../helper\" }\n");
+    w("kit/src/kit.zl", "namespace kit\n\nfunc Three() int {\n    return 3\n}\n");
+    w("kit/src/kit_test.zl", "namespace kit\n\nimport io\n\nfunc ExampleThree() {\n    println(helper.Twice(Three()))\n    // Output:\n    // 6\n}\n");
+    let kit = root.join("kit");
+    ok(&kit, &["check"]);
+    ok(&kit, &["build"]);
+    let (out, _) = ok(&kit, &["test"]);
+    assert!(out.contains("1 examples passed"), "{out}");
+}

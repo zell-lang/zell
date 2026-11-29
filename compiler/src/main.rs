@@ -121,7 +121,8 @@ fn main() {
             let dump = rest.iter().any(|a| a == "--dump-hir");
             let flags: Vec<String> = rest.iter().filter(|a| *a != "--dump-hir").cloned().collect();
             let opts = parse_build_args(&flags).0;
-            match zell::build::check(&opts, dump, false) {
+            // tests included, with the dev-dependencies they may use
+            match zell::build::check(&opts, dump, true) {
                 Ok(_) => {}
                 Err(e) => fail(&e),
             }

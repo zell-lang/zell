@@ -79,7 +79,9 @@ pub struct TargetSources {
 }
 
 /// [`check`], optionally with the target's sources replaced. Test files
-/// (`*_test.zl`) of dependencies are never compiled into a dependent.
+/// (`*_test.zl`) of dependencies are never compiled into a dependent, and
+/// the target's own only with `dev` (they may use its dev-dependencies,
+/// which a build without `dev` does not load).
 pub fn check_with(project: &Project, target: PkgId, dev: bool, diags: &mut Diagnostics, mut own: Option<TargetSources>) -> Result<Checked, String> {
     let closure = project.closure(target, dev);
     let mut files = Vec::new();
@@ -104,7 +106,7 @@ pub fn check_with(project: &Project, target: PkgId, dev: bool, diags: &mut Diagn
             return Err(format!("package `{}` has no source files (expected {}/src/**/*.zl)", p.name, display_path(&p.dir)));
         }
         for path in paths {
-            if id != target && crate::doc::is_test_file(&path.to_string_lossy()) {
+            if (id != target || !dev) && crate::doc::is_test_file(&path.to_string_lossy()) {
                 continue;
             }
             let text = std::fs::read_to_string(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
