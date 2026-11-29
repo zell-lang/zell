@@ -1422,7 +1422,8 @@ pub(crate) fn source_location(file: usize, offset: u32) -> String {
         .ok()
         .and_then(|cwd| std::path::Path::new(&path).strip_prefix(&cwd).ok().map(|r| r.display().to_string()))
         .unwrap_or(path);
-    format!("{shown}:{line}")
+    // `/` on every host, as in error traces (DESIGN.md "Трасса ошибки")
+    format!("{}:{line}", crate::span::shown_path(&shown))
 }
 
 /// The path of source file `file` (empty if unknown).
