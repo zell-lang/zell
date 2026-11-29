@@ -63,7 +63,7 @@ jobs:
       fail-fast: false
       matrix:
         # amd64 waits for an LLVM 23 build for x86-64 macOS (scripts/macos-llvm.sh)
-        include: [{ arch: arm64, os: macos-14 }]
+        include: [{ arch: arm64, os: macos-15 }]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4

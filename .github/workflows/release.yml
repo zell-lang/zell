@@ -107,7 +107,7 @@ jobs:
           linux='{"host":"linux-amd64","os":"ubuntu-24.04"},{"host":"linux-arm64","os":"ubuntu-24.04-arm","optional":true}'
           # macos-amd64 waits for an LLVM 23 build for x86-64 macOS (Homebrew,
           # or an official one; scripts/macos-llvm.sh has arm64 only)
-          macos='{"host":"macos-arm64","os":"macos-14"}'
+          macos='{"host":"macos-arm64","os":"macos-15"}'
           if [ "$HOSTS" = linux ]; then m="[$linux]"; else m="[$linux,$macos]"; fi
           echo "unix_matrix=$m" >> "$GITHUB_OUTPUT"
           echo "building: $m"
@@ -163,7 +163,7 @@ jobs:
   targets-macos:
     name: targets (macOS, real SDK)
     needs: meta
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
         with:

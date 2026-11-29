@@ -10,7 +10,7 @@
 #                    examples for every target; then wine/qemu installed in a second
 #                    container for the foreign ones; the glibc executables again in
 #                    ubuntu:20.04 (the glibc 2.31 floor)
-#   bundle-macos     the Linux-cross-built macOS executables run on macos-14
+#   bundle-macos     the Linux-cross-built macOS executables run on macos-15
 #                    (arm64) and macos-15-intel (amd64); libSystem.tbd checked
 #                    against the SDK; bin/lld for macOS built (cached for releases)
 #   bundle-windows   the Linux-cross-built Windows executables run on windows-latest
@@ -136,7 +136,7 @@ jobs:
       matrix:
         include:
           - arch: arm64
-            os: macos-14
+            os: macos-15
           - arch: amd64
             os: macos-15-intel
     runs-on: ${{ matrix.os }}

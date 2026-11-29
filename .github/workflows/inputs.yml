@@ -124,7 +124,7 @@ jobs:
   targets-macos-external:
     name: external (macOS, compiler-rt)
     if: inputs.layer != 'runtime'
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: LLVM 23
@@ -150,7 +150,7 @@ jobs:
   targets-macos-runtime:
     name: runtime (macOS, real SDK)
     if: inputs.layer != 'external'
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: LLVM 23
@@ -186,7 +186,7 @@ jobs:
           - host: linux-arm64
             os: ubuntu-24.04-arm
           - host: macos-arm64
-            os: macos-14
+            os: macos-15
           - host: macos-amd64
             os: macos-15-intel
     runs-on: ${{ matrix.os }}
