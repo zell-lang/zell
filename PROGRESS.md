@@ -3,6 +3,47 @@
 Working log of what is done and what is next, newest first. The roadmap
 and the rules are in CLAUDE.md; this file is the state between sessions.
 
+## 2026-11-29
+
+### Done
+
+- **Packages out of the stdlib** (each with its tests, the stdlib copy
+  removed): `kafka`, `redis`, `s3`, `blob`, `orm` (new repo; was `data`),
+  `postgres` (driver + the ORM's PostgreSQL dialect), `sqlite` (the ORM's
+  SQLite dialect; the driver stays `database.sqlite`). `database.sql`
+  stays in the stdlib (user decision). Package attributes are capitalised
+  (`@Table`, `@Migration`, ...; `orm.ColumnSpec`), ORM messages start with
+  `orm:`, `ctx.Notify/Listen` are `postgres.Notify/Subscribe`.
+  example-web-service uses web + orm + sqlite from git.
+- **Stdlib for packages**: `task.Event`, `task.SpinLock` (instead of the
+  runtime's private waker / spin lock), `database.sql.DB.DSN()`;
+  `runtime/src/std_infra.c` is gone; roots `cloud` and `data` left
+  `STD_ROOTS`.
+- **Package manager / CLI**: own tests are compiled only with
+  dev-dependencies (`zell build` leaves them out, `zell check` loads
+  them); a git module equal to a local package (member or path
+  dependency) resolves to it (dev-dependency cycles, `replace`-like
+  overrides); `zell data` builds packages with their dependencies,
+  migrations in `src/migrations`.
+- **zell-lsp** (for the IDEA plugin, f0150a0): attribute value completion,
+  `import ` completion, import quick fixes for project namespaces; std
+  lowercase members stay visible (DESIGN.md rule).
+- #12 finished (t.Must call sites); #21 opened (package global init order:
+  orm creates its registries lazily meanwhile).
+
+### Next
+
+1. **Release 0.2.2**: the package CIs install the latest release, which
+   lacks the features above. `gh workflow run inputs.yml` first (LLVM 23
+   prebuilt keys), then `release.yml -f tag=v0.2.2 -f dry_run=false`.
+2. **web leftovers**: old `tests/spec/web` as package tests,
+   `MapControllers<A, B, ...>`, minimal API with parameters (needs
+   parameter names of lambdas at compile time).
+3. **Not extracted yet**: `template` (html.template depends on it, literal
+   checks in sema), `migrate` (the `zell data` CLI is still in the
+   compiler).
+4. #21 init order; Windows: #20, #2, #1, #7/#8, #13; #19 gcc -Werror.
+
 ## 2026-11-28
 
 ### Done
