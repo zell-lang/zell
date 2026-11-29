@@ -561,6 +561,46 @@ struct Request {
     Scheme string
     // Values set by middleware for later handlers (Set/Value).
     values map[string]any
+    // Deadline is when the handler must have answered (zero: none). The
+    // server sets it from the Grpc-Timeout request header ("100m", "5S").
+    Deadline time.Time
+    // dlNanos is Deadline as Unix nanoseconds (0: none).
+    dlNanos int
+    // cancel is the scope the handler runs in (hasCancel says it exists).
+    cancel    task.CancelHandle
+    hasCancel bool
+    // doneEv wakes the handlers waiting in Done.
+    doneEv  task.Event
+    hasDone bool
+    guard     int
+    cancelled bool
+
+    // HasDeadline reports whether the request has a Deadline.
+    func HasDeadline() bool {
+        return this.dlNanos > 0
+    }
+
+    // Cancelled reports whether the request was cancelled: its deadline
+    // passed, or the client reset the stream (HTTP/2).
+    func Cancelled() bool {
+        task.rtLock(&this.guard)
+        var c = this.cancelled
+        task.rtUnlock(&this.guard)
+        return c
+    }
+
+    // Done resolves when the request is cancelled (Cancelled becomes true):
+    // await it in task.Any next to the work that may run long.
+    func Done() Task<void> {
+        task.rtLock(&this.guard)
+        if !this.hasDone {
+            this.doneEv = task.Event.New()
+            this.hasDone = true
+        }
+        var ev = this.doneEv
+        task.rtUnlock(&this.guard)
+        return ev.Wait()
+    }
 
     // Header returns request header name (case-insensitive; "" if absent).
     func Header(name string) string {

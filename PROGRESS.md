@@ -7,6 +7,16 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
 
 ### Done
 
+- **Request deadlines and cancellation in `net.http`** (step 1 of
+  `grpcpla.md`): `Grpc-Timeout` sets `Request.Deadline` on HTTP/1.1 and
+  HTTP/2; the handler runs in a cancellable scope, the deadline races it
+  and the server answers `504` after a 1 s grace; `Request.Done()` and
+  `Cancelled()` let a handler react; an HTTP/2 `RST_STREAM` from the client
+  cancels the handler too (a streamed handler's write fails). The plain h1
+  path (no deadline) is unchanged — no scope, no timer.
+  `tests/spec/stdlib/http_deadline.zl` covers h1, h2 and the reset.
+  Not done: a client cancelling its own in-flight call (the gRPC client
+  will cancel via `BodyReader.Close`, which already sends `RST_STREAM`).
 - **HTTP trailers in `net.http`** (the first stdlib step toward gRPC):
   `Response.Trailers` + `SetTrailer`/`Trailer`, sent by the server after
   the body on HTTP/2 (a trailing HEADERS with END_STREAM instead of

@@ -1,0 +1,6 @@
+hello false
+wait h1: 504
+wait h2: 504 HTTP/2.0
+observed 2 resets 0
+stream: 200 true
+reset seen: true

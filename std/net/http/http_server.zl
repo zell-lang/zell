@@ -810,6 +810,152 @@ async func writeError(c *conn, status int, msg string) {
     _ = try await c.writeString(out) else 0
 }
 
+// ---- deadlines and cancellation ---------------------------------------------
+
+// The message of a handler that ran past its request's deadline; the
+// servers answer it with 504.
+func deadlineMessage() string {
+    return "request deadline exceeded"
+}
+
+// The grace a handler gets to unwind after a cancelled deadline before the
+// connection or the stream is abandoned (it ignores cancellation).
+func deadlineGraceMs() int {
+    return 1000
+}
+
+// parseGrpcTimeout reads a Grpc-Timeout value (1-8 digits and a unit:
+// H hours, M minutes, S seconds, m milliseconds, u microseconds, n
+// nanoseconds) as milliseconds.
+func parseGrpcTimeout(s string) (int, bool) {
+    if len(s) < 2 || len(s) > 9 {
+        return 0, false
+    }
+    var n = 0
+    var i = 0
+    for i < len(s) - 1 {
+        var c = int(s[i])
+        if c < 48 || c > 57 {
+            return 0, false
+        }
+        n = n * 10 + (c - 48)
+        i += 1
+    }
+    switch int(s[len(s) - 1]) {
+        case 72:
+            return n * 3600000, true
+        case 77:
+            return n * 60000, true
+        case 83:
+            return n * 1000, true
+        case 109:
+            return n, true
+        case 117:
+            return n / 1000, true
+        case 110:
+            return n / 1000000, true
+    }
+    return 0, false
+}
+
+// requestDeadline sets Request.Deadline from Grpc-Timeout and returns the
+// remaining milliseconds (-1: no deadline).
+func requestDeadline(req *Request) int {
+    var ms = -1
+    var h = req.Headers["Grpc-Timeout"]
+    if h != "" {
+        var (t, ok) = parseGrpcTimeout(h)
+        if ok && t > 0 {
+            ms = t
+            req.dlNanos = time.NowNanos() + t * 1000000
+            req.Deadline = time.Unix(req.dlNanos / 1000000000, req.dlNanos % 1000000000)
+        }
+    }
+    return ms
+}
+
+// cancelRequest marks req cancelled, wakes Done, and cancels the scope the
+// handler runs in (its waits return task.ErrCancelled).
+func cancelRequest(req *Request) {
+    task.rtLock(&req.guard)
+    var already = req.cancelled
+    req.cancelled = true
+    var hasDone = req.hasDone
+    var ev = req.doneEv
+    task.rtUnlock(&req.guard)
+    if already {
+        return
+    }
+    if hasDone {
+        ev.Fire()
+    }
+    if req.hasCancel {
+        req.cancel.Cancel()
+    }
+}
+
+// How a handler ended (runHandler).
+struct handlerOutcome {
+    // failure is the handler's error message ("" = it returned no error).
+    failure string
+    // deadline: the request deadline passed before the handler finished.
+    deadline bool
+    // aborted: ErrAbortHandler, or a handler that ignored cancellation.
+    aborted bool
+    // tooLarge: ErrBodyTooLarge.
+    tooLarge bool
+}
+
+// runHandler serves req under the request's deadline and cancellation
+// scope. h2 always opens a scope (the peer may reset the stream) and its
+// server creates it before the handler starts; h1 opens one only when the
+// request has a deadline, so the plain path costs nothing.
+async func runHandler(h Handler, req *Request, res *Response) handlerOutcome {
+    var out = handlerOutcome{}
+    var ms = requestDeadline(req)
+    if !req.hasCancel && ms <= 0 {
+        try {
+            await h.Serve(req, res)?
+        } catch err {
+            out.failure = err.Message()
+            if out.failure == "" {
+                out.failure = "handler failed"
+            }
+            out.aborted = errors.Is(err, ErrAbortHandler)
+            out.tooLarge = errors.Is(err, ErrBodyTooLarge)
+        }
+        return out
+    }
+    if !req.hasCancel {
+        req.cancel = task.NewCancel()
+        req.hasCancel = true
+    }
+    var t = task.RunWith(req.cancel.Context, func() Task<void!> {
+        return h.Serve(req, res)
+    })
+    if ms > 0 && !await task.Timeout(t, ms) {
+        // the deadline passed: wake the handler and give it a moment to
+        // unwind, so the 504 is written by one writer only
+        cancelRequest(req)
+        out.deadline = true
+        if !await task.Timeout(t, deadlineGraceMs()) {
+            out.failure = deadlineMessage() + " (the handler did not stop)"
+            out.aborted = true
+            return out
+        }
+        return out
+    }
+    try await t catch err {
+        out.failure = err.Message()
+        if out.failure == "" {
+            out.failure = "handler failed"
+        }
+        out.aborted = errors.Is(err, ErrAbortHandler)
+        out.tooLarge = errors.Is(err, ErrBodyTooLarge)
+    }
+    return out
+}
+
 // Whether buf[r..] starts with the HTTP/2 client preface "PRI * HTTP/2.0".
 func isPreface(b *rbuf) bool {
     if b.buffered() < 4 {
@@ -1000,19 +1146,10 @@ async func serveConn(st *serverState, e *connEntry) {
             trace = h["Traceparent"]
         }
         var remoteSpan = diag.enterRemote(trace)
-        var failure = ""
-        var abort = false
-        var tooLarge = false
-        try await st.handler.Serve(req, res) catch err {
-            if errors.Is(err, ErrAbortHandler) {
-                abort = true
-            }
-            tooLarge = errors.Is(err, ErrBodyTooLarge)
-            failure = err.Message()
-            if failure == "" {
-                failure = "handler failed"
-            }
-        }
+        var out = await runHandler(st.handler, req, res)
+        var failure = out.failure
+        var abort = out.aborted
+        var tooLarge = out.tooLarge
         diag.leaveRemote(remoteSpan)
         if rw.hijacked {
             e.hijacked = true
@@ -1021,7 +1158,12 @@ async func serveConn(st *serverState, e *connEntry) {
         if abort || (failure != "" && rw.started) {
             break
         }
-        if failure != "" {
+        if out.deadline {
+            if rw.started {
+                break
+            }
+            res = errorResponse(504, deadlineMessage())
+        } else if failure != "" {
             if tooLarge {
                 res = errorResponse(413, failure)
             } else {

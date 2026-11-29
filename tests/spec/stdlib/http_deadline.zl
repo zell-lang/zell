@@ -1,0 +1,109 @@
+// test: request deadlines and cancellation: Grpc-Timeout sets Request.Deadline, the servers answer 504 and cancel the handler's scope (Request.Done/Cancelled); a client that resets an HTTP/2 stream cancels the handler too
+// status: passing
+// run-flags: --leak-check
+namespace spec.stdlib.http_deadline
+
+import io
+import net
+
+struct counters {
+    guard    int
+    observed int
+    resets   int
+
+    func sawCancel() {
+        task.rtLock(&this.guard)
+        this.observed += 1
+        task.rtUnlock(&this.guard)
+    }
+
+    func sawReset() {
+        task.rtLock(&this.guard)
+        this.resets += 1
+        task.rtUnlock(&this.guard)
+    }
+
+    func read() (int, int) {
+        task.rtLock(&this.guard)
+        var o = this.observed
+        var r = this.resets
+        task.rtUnlock(&this.guard)
+        return o, r
+    }
+}
+
+async func main() void! {
+    var n = new counters{}
+    var r = http.NewRouter()
+    r.Get("/hello", async func(req *http.Request, res *http.Response) void! {
+        res.Text(200, "hello " + fmt.Format("{0}", req.HasDeadline()) + "\n")
+    })
+    // Waits for the deadline; the server answers 504 once it has stopped.
+    r.Get("/wait", async func(req *http.Request, res *http.Response) void! {
+        await task.Any(req.Done(), task.Delay(5000))
+        if req.Cancelled() {
+            n.sawCancel()
+        }
+        return
+    })
+    // A streamed body a client can reset in the middle.
+    r.Get("/stream", async func(req *http.Request, res *http.Response) void! {
+        res.SetHeader("Content-Type", "text/plain")
+        for _ in 0..1000 {
+            res.Write("piece\n")
+            try {
+                await res.Flush()?
+            } catch err {
+                n.sawReset()
+                return
+            }
+            await task.Delay(10)
+        }
+    })
+    r.Get("/stats", async func(req *http.Request, res *http.Response) void! {
+        var (o, s) = n.read()
+        res.Text(200, fmt.Format("observed {0} resets {1}\n", o, s))
+    })
+    var srv = http.Server{Addr: "127.0.0.1:0", Handler: r, H2C: true}
+    srv.Listen()?
+    var serving = srv.Serve()
+    var base = srv.URL()
+
+    // No deadline: the header is absent, the handler answers at once.
+    var h = await http.Get(base + "/hello")?
+    print(h.Body)
+
+    // A deadline on HTTP/1.1: the handler is cancelled and the answer is 504.
+    var cl = http.Client{}
+    var slow = await cl.Send(http.NewRequest("GET", base + "/wait").Header("Grpc-Timeout", "50m"))?
+    println("wait h1:", slow.Status)
+
+    // The same over HTTP/2 (h2c).
+    var ht = http.Transport{H2C: true}
+    var h2c = http.Client{Transport: &ht}
+    var slow2 = await h2c.Send(http.NewRequest("GET", base + "/wait").Header("Grpc-Timeout", "50m"))?
+    println("wait h2:", slow2.Status, slow2.Proto)
+
+    var st = await http.Get(base + "/stats")?
+    print(st.Body)
+
+    // A client resets a streamed response: the handler's write fails.
+    var sreq = http.NewRequest("GET", base + "/stream")
+    var sres = await h2c.Stream(sreq)?
+    var piece = await sres.Reader.Read(64)?
+    sres.Reader.Close()
+    var seen = false
+    for _ in 0..100 {
+        var stat = await http.Get(base + "/stats")?
+        if !strings.Contains(stat.Body, "resets 0") {
+            seen = true
+            break
+        }
+        await task.Delay(20)
+    }
+    println("stream:", sres.Status, strings.Contains(strings.FromBytes(piece), "piece"))
+    println("reset seen:", seen)
+
+    await srv.Shutdown()
+    await serving?
+}

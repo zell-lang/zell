@@ -685,12 +685,18 @@ async func h2control(h *h2conn, f h2frame) bool! {
             }
             task.rtLock(&h.guard)
             var s = h.streams[f.sid]
+            var req *Request = nil
             if s != nil {
                 s.reset = true
                 s.resetCode = get32(f.payload, 0)
+                req = s.req
             }
             task.rtUnlock(&h.guard)
             if s != nil {
+                // the handler sees the reset as a cancellation of its scope
+                if req != nil {
+                    cancelRequest(req)
+                }
                 s.ev.notify()
                 h.windowEv.notify()
             }
@@ -1064,6 +1070,9 @@ async func h2runStream(h *h2conn, s *h2stream) {
     await task.Yield()
     var st = h.st
     var req = s.req
+    // Every HTTP/2 request is cancellable: the peer may reset the stream.
+    req.cancel = task.NewCancel()
+    req.hasCancel = true
     if s.streaming {
         var limit = -1
         if st.maxBody > 0 {
@@ -1089,30 +1098,24 @@ async func h2runStream(h *h2conn, s *h2stream) {
     } else {
         var trace = req.Headers["Traceparent"]
         var remoteSpan = diag.enterRemote(trace)
-        var failure = ""
-        var aborted = false
-        var tooLarge = false
-        try await st.handler.Serve(req, res) catch err {
-            failure = err.Message()
-            if failure == "" {
-                failure = "handler failed"
-            }
-            if errors.Is(err, ErrAbortHandler) {
-                aborted = true
-            }
-            tooLarge = errors.Is(err, ErrBodyTooLarge)
-        }
+        var out = await runHandler(st.handler, req, res)
         diag.leaveRemote(remoteSpan)
-        if failure != "" {
-            if aborted || w.started {
-                try await h2write(h, h2rst(s.id, 2)) catch err {}
-                h2endStream(h, s)
-                return
-            }
-            if tooLarge {
-                res = errorResponse(413, failure)
+        task.rtLock(&h.guard)
+        var reset = s.reset
+        task.rtUnlock(&h.guard)
+        if reset || (out.failure != "" && (out.aborted || w.started)) {
+            try await h2write(h, h2rst(s.id, 2)) catch err {}
+            h2endStream(h, s)
+            return
+        }
+        if out.deadline {
+            res = errorResponse(504, deadlineMessage())
+            res.w = w
+        } else if out.failure != "" {
+            if out.tooLarge {
+                res = errorResponse(413, out.failure)
             } else {
-                res = errorResponse(500, failure)
+                res = errorResponse(500, out.failure)
             }
             res.w = w
         }
