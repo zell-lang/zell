@@ -144,7 +144,7 @@ else
     fi
     got=$( (sha256sum "$tarball" 2>/dev/null || shasum -a 256 "$tarball") | cut -d' ' -f1)
     [ "$got" = "$sha" ] || { echo "build-lld.sh: $tarball: sha256 $got, expected $sha" >&2; exit 1; }
-    [ -d "$src/llvm-project-$v.src" ] || tar xJf "$tarball" -C "$src" "llvm-project-$v.src/llvm" "llvm-project-$v.src/lld" "llvm-project-$v.src/cmake" "llvm-project-$v.src/libunwind/include" "llvm-project-$v.src/third-party"
+    [ -d "$src/llvm-project-$v.src" ] || tar xJf "$tarball" -C "$src" "llvm-project-$v.src/llvm" "llvm-project-$v.src/lld" "llvm-project-$v.src/cmake" "llvm-project-$v.src/libunwind/include" "llvm-project-$v.src/third-party" "llvm-project-$v.src/libc"
     b=$src/build
     cmake -G Ninja -S "$src/llvm-project-$v.src/llvm" -B "$b" -DCMAKE_BUILD_TYPE=Release \
         -DLLVM_ENABLE_PROJECTS=lld -DLLVM_TARGETS_TO_BUILD="X86;AArch64" \
