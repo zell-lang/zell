@@ -1,0 +1,10 @@
+[package]
+name = "orm-sqlite-bench"
+version = "0.1.0"
+namespace = "bench"
+entry = "src/main.zl"
+
+[dependencies]
+orm = { git = "github.com/zell-lang/orm", branch = "main" }
+sqlite = { git = "github.com/zell-lang/sqlite", branch = "main" }
+postgres = { git = "github.com/zell-lang/postgres", branch = "main" }

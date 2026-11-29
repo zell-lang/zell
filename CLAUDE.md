@@ -194,6 +194,6 @@ Next, in this order:
    Apple signing (`docs/PLATFORMS.md`).
 7. **Language and framework** (`DESIGN.md` stages, `docs/FRAMEWORK.md`):
    ownership elision, cycle-collector gaps (maps in threaded processes,
-   tasks, errors), generics completion, expression trees then `data` →
-   `zell-lang/data`, run-time reflection, stdlib (`collections`, `net`,
+   tasks, errors), generics completion, expression trees (the ORM moved to
+   `zell-lang/orm` 2026-11-28), run-time reflection, stdlib (`collections`, `net`,
    `encoding.json` write API — `Value.Set`).

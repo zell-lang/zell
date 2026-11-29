@@ -1,11 +1,11 @@
-//! `data` end to end: the migrations CLI (`zell data migration add`,
-//! `update`, `list`, `script`) on SQLite files, and the ORM and the CLI
-//! against a real PostgreSQL server (the temporary cluster of
-//! `support/pgcluster.rs`, shared with `database.rs`). The ORM fixture
-//! `fixtures/data/orm_real.zl` runs the same scenario on SQLite and
-//! PostgreSQL and must print `orm_real.out`. Without PostgreSQL binaries
-//! the server test is skipped with a note (the SQLite parts always run;
-//! the spec area `tests/spec/data` covers the ORM on SQLite).
+//! The migrations CLI (`zell data migration add`, `update`, `list`,
+//! `script`) end to end, on SQLite files and on a real PostgreSQL server
+//! (the temporary cluster of `support/pgcluster.rs`). The ORM is the package
+//! github.com/zell-lang/orm with its dialects (sqlite, postgres): the test
+//! project depends on checkouts of them in `$ZELL_TEST_PACKAGES` (default:
+//! the directory next to this repository) and the tests are skipped with a
+//! note without them. The ORM's own tests, real servers included, are in
+//! that package.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -39,13 +39,13 @@ fn data(dir: &Path, args: &[&str], ts: &str) -> String {
 
 const MODEL_V1: &str = r#"namespace shop
 
-import data
+import orm
 import io
 
 struct User {
     Id    int
-    @index(unique: true) Email string
-    @maxLength(80) Name string
+    @Index(unique: true) Email string
+    @MaxLength(80) Name string
     Orders []*Order
 }
 
@@ -70,11 +70,26 @@ async func main() void! {
 }
 "#;
 
-fn project(tag: &str) -> PathBuf {
+/// The directory with checkouts of orm, sqlite and postgres, if there is one.
+fn packages() -> Option<PathBuf> {
+    let d = std::env::var_os("ZELL_TEST_PACKAGES").map(PathBuf::from).unwrap_or_else(|| repo().parent().unwrap().to_path_buf());
+    if ["orm", "sqlite", "postgres"].iter().all(|p| d.join(p).join("zell.toml").is_file()) {
+        Some(d)
+    } else {
+        eprintln!("skipping: no checkouts of orm, sqlite and postgres in {} (set ZELL_TEST_PACKAGES)", d.display());
+        None
+    }
+}
+
+/// A package `shop` over the ORM: the model in src/main.zl.
+fn project(tag: &str, pkgs: &Path) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("zell_data_{tag}_{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("main.zl"), MODEL_V1).unwrap();
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    let dep = |n: &str| format!("{n} = {{ path = {:?} }}\n", pkgs.join(n).to_string_lossy().replace('\\', "/"));
+    let manifest = format!("[package]\nname = \"shop\"\nversion = \"0.1.0\"\nnamespace = \"shop\"\nentry = \"src/main.zl\"\n\n[dependencies]\n{}{}{}", dep("orm"), dep("sqlite"), dep("postgres"));
+    std::fs::write(dir.join("zell.toml"), manifest).unwrap();
+    std::fs::write(dir.join("src/main.zl"), MODEL_V1).unwrap();
     dir
 }
 
@@ -82,38 +97,38 @@ fn project(tag: &str) -> PathBuf {
 fn two_migrations(dir: &Path) {
     let out = data(dir, &["migration", "add", "Initial"], "20260101000000");
     assert!(out.contains("20260101000000_Initial.zl"), "{out}");
-    let init = std::fs::read_to_string(dir.join("migrations/20260101000000_Initial.zl")).unwrap();
+    let init = std::fs::read_to_string(dir.join("src/migrations/20260101000000_Initial.zl")).unwrap();
     for want in [
         "namespace shop.migrations",
-        "@migration(\"20260101000000_Initial\")",
+        "@Migration(\"20260101000000_Initial\")",
         "struct Initial {",
         "m.CreateTable(\"users\", [",
-        "Column{Name: \"id\", Type: \"int64\", Key: true, Auto: true},",
-        "Column{Name: \"name\", Type: \"string\", MaxLength: 80},",
+        "ColumnSpec{Name: \"id\", Type: \"int64\", Key: true, Auto: true},",
+        "ColumnSpec{Name: \"name\", Type: \"string\", MaxLength: 80},",
         "ForeignKey{Name: \"fk_orders_users_user_id\", Columns: [\"user_id\"], RefTable: \"users\", RefColumns: [\"id\"], OnDelete: \"CASCADE\"},",
         "m.CreateIndex(\"users\", \"ux_users_email\", [\"email\"], true)",
         "m.DropTable(\"orders\")\n        m.DropTable(\"users\")",
     ] {
         assert!(init.contains(want), "missing {want:?} in\n{init}");
     }
-    assert!(dir.join("migrations/snapshot.json").is_file());
+    assert!(dir.join("src/migrations/snapshot.json").is_file());
     let none = data(dir, &["migration", "add", "Nothing"], "20260101000001");
     assert!(none.contains("no changes"), "{none}");
     // change the model: a new column with an index, a longer name, a dropped column
     let v2 = MODEL_V1
-        .replace("@maxLength(80) Name string", "@maxLength(120) Name string\n    @index Age *int")
+        .replace("@MaxLength(80) Name string", "@MaxLength(120) Name string\n    @Index Age *int")
         .replace("    Total  float\n", "    Total  float\n    Note   string\n");
-    std::fs::write(dir.join("main.zl"), v2).unwrap();
+    std::fs::write(dir.join("src/main.zl"), v2).unwrap();
     data(dir, &["migration", "add", "AddAge"], "20260102000000");
-    let add = std::fs::read_to_string(dir.join("migrations/20260102000000_AddAge.zl")).unwrap();
+    let add = std::fs::read_to_string(dir.join("src/migrations/20260102000000_AddAge.zl")).unwrap();
     for want in [
-        "m.AlterColumn(\"users\", Column{Name: \"name\", Type: \"string\", MaxLength: 120})",
-        "m.AddColumn(\"users\", Column{Name: \"age\", Type: \"int64\", Nullable: true})",
-        "m.AddColumn(\"orders\", Column{Name: \"note\", Type: \"string\"})",
+        "m.AlterColumn(\"users\", ColumnSpec{Name: \"name\", Type: \"string\", MaxLength: 120})",
+        "m.AddColumn(\"users\", ColumnSpec{Name: \"age\", Type: \"int64\", Nullable: true})",
+        "m.AddColumn(\"orders\", ColumnSpec{Name: \"note\", Type: \"string\"})",
         "m.CreateIndex(\"users\", \"ix_users_age\", [\"age\"], false)",
         "m.DropIndex(\"users\", \"ix_users_age\")",
         "m.DropColumn(\"users\", \"age\")",
-        "m.AlterColumn(\"users\", Column{Name: \"name\", Type: \"string\", MaxLength: 80})",
+        "m.AlterColumn(\"users\", ColumnSpec{Name: \"name\", Type: \"string\", MaxLength: 80})",
     ] {
         assert!(add.contains(want), "missing {want:?} in\n{add}");
     }
@@ -123,8 +138,9 @@ fn two_migrations(dir: &Path) {
 
 #[test]
 fn migrations_cli_sqlite() {
+    let Some(pkgs) = packages() else { return };
     ensure_runtime();
-    let dir = project("cli");
+    let dir = project("cli", &pkgs);
     two_migrations(&dir);
     let db = dir.join("app.db").to_string_lossy().to_string();
     let a = data(&dir, &["update", "--dsn", &db], "");
@@ -146,23 +162,15 @@ fn migrations_cli_sqlite() {
 }
 
 #[test]
-fn orm_real_postgres() {
+fn migrations_cli_postgres() {
+    let Some(pkgs) = packages() else { return };
     let Some(_) = pgcluster::available() else { return };
     ensure_runtime();
     let dir = std::env::temp_dir().join(format!("zell_data_pg_{}", std::process::id()));
     let cluster = pgcluster::start(&dir);
     let dsn = cluster.dsn();
-    // the ORM scenario on both providers
-    let src = repo().join("compiler/tests/fixtures/data/orm_real.zl");
-    let exe = dir.join("orm_real");
-    let b = zell().arg("build").arg(&src).arg("-o").arg(&exe).arg("--leak-check").output().unwrap();
-    assert!(b.status.success(), "build failed:\n{}", text(&b));
-    let run = Command::new(&exe).env("PGTEST_DSN", &dsn).env("ZELL_NO_BACKTRACE", "1").output().unwrap();
-    assert!(run.status.success(), "program failed ({:?}):\n{}", run.status.code(), text(&run));
-    let want = std::fs::read_to_string(repo().join("compiler/tests/fixtures/data/orm_real.out")).unwrap();
-    assert_eq!(String::from_utf8_lossy(&run.stdout), want);
     // the migrations CLI on PostgreSQL
-    let proj = project("pgcli");
+    let proj = project("pgcli", &pkgs);
     two_migrations(&proj);
     let up = data(&proj, &["update", "--provider", "postgres", "--dsn", &dsn], "");
     assert_eq!(up, "applied 20260101000000_Initial\napplied 20260102000000_AddAge\n");
@@ -176,35 +184,4 @@ fn orm_real_postgres() {
     drop(cluster);
     let _ = std::fs::remove_dir_all(&dir);
     let _ = std::fs::remove_dir_all(&proj);
-}
-
-/// The PostgreSQL-only features of `data` (`fixtures/data/pg_features.zl`)
-/// on a real server: `PGTEST_DSN` if set (e.g. a throwaway container),
-/// else the temporary cluster; skipped without either.
-#[test]
-fn pg_features() {
-    ensure_runtime();
-    let dir = std::env::temp_dir().join(format!("zell_data_pgf_{}", std::process::id()));
-    let _ = std::fs::create_dir_all(&dir);
-    let mut cluster = None;
-    let dsn = match std::env::var("PGTEST_DSN") {
-        Ok(d) if !d.is_empty() => d,
-        _ => {
-            let Some(_) = pgcluster::available() else { return };
-            let c = pgcluster::start(&dir);
-            let d = c.dsn();
-            cluster = Some(c);
-            d
-        }
-    };
-    let src = repo().join("compiler/tests/fixtures/data/pg_features.zl");
-    let exe = dir.join("pg_features");
-    let b = zell().arg("build").arg(&src).arg("-o").arg(&exe).arg("--leak-check").output().unwrap();
-    assert!(b.status.success(), "build failed:\n{}", text(&b));
-    let run = Command::new(&exe).env("PGTEST_DSN", &dsn).env("ZELL_NO_BACKTRACE", "1").env_remove("HTTP_PROXY").env_remove("HTTPS_PROXY").output().unwrap();
-    assert!(run.status.success(), "program failed ({:?}):\n{}", run.status.code(), text(&run));
-    let want = std::fs::read_to_string(repo().join("compiler/tests/fixtures/data/pg_features.out")).unwrap();
-    assert_eq!(String::from_utf8_lossy(&run.stdout), want);
-    drop(cluster);
-    let _ = std::fs::remove_dir_all(&dir);
 }

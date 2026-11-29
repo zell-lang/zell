@@ -1,12 +1,12 @@
 namespace bench.orm_sqlite
 
-import data
+import orm
 import io
 
 // orm_sqlite: the `data` ORM on SQLite, and on PostgreSQL when the DSN is
 // a postgres:// URL (the Go side is main.go: database/sql and GORM over
 // mattn/go-sqlite3 or pgx). Phases:
-//   migrate  one @migration (table + index) applied by ctx.Migrate()
+//   migrate  one @Migration (table + index) applied by ctx.Migrate()
 //   insert   N rows in batches of 1000 (AddRange + SaveChanges)
 //   lookup   L point lookups by primary key (no tracking)
 //   filter   Q queries with a lambda predicate (category == c && price > p,
@@ -19,7 +19,7 @@ import io
 // U=1k. Checksums on stdout (equal for every implementation), times on
 // stderr: "phase <name> <ms>".
 
-@table("products")
+@Table("products")
 struct Product {
     Id       int
     Name     string
@@ -33,15 +33,15 @@ struct Shop {
     Products Set<Product>
 }
 
-@migration("20260101000000_CreateProducts")
+@Migration("20260101000000_CreateProducts")
 struct CreateProducts {
     func Up(m *Migrator) {
         m.CreateTable("products", [
-            Column{Name: "id", Type: "int64", Key: true, Auto: true},
-            Column{Name: "name", Type: "string"},
-            Column{Name: "category", Type: "string"},
-            Column{Name: "price", Type: "int64"},
-            Column{Name: "stock", Type: "int64"},
+            ColumnSpec{Name: "id", Type: "int64", Key: true, Auto: true},
+            ColumnSpec{Name: "name", Type: "string"},
+            ColumnSpec{Name: "category", Type: "string"},
+            ColumnSpec{Name: "price", Type: "int64"},
+            ColumnSpec{Name: "stock", Type: "int64"},
         ], [])
         m.CreateIndex("products", "ix_products_category", ["category"], false)
     }

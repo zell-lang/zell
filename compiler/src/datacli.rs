@@ -1,16 +1,18 @@
-//! `zell data ...`: migrations of `data` (docs/FRAMEWORK.md section 3).
+//! `zell data ...`: migrations of the ORM package github.com/zell-lang/orm
+//! (docs/FRAMEWORK.md section 3); the project depends on it and on its
+//! dialect package (sqlite or postgres).
 //!
 //! * `zell data migration add <Name>` builds the project with a generated
-//!   `main` that prints the model of its contexts (`data.ModelJson<C>()`:
+//!   `main` that prints the model of its contexts (`orm.ModelJson<C>()`:
 //!   attributes, conventions and `Configure`, built by the library), compares it with
 //!   `migrations/snapshot.json` and writes `migrations/<timestamp>_<Name>.zl`:
 //!   a struct with `@migration("<timestamp>_<Name>")` whose `Up`/`Down`
-//!   methods call the `data.Migrator` API (`CreateTable`, `AddColumn`,
+//!   methods call the `orm.Migrator` API (`CreateTable`, `AddColumn`,
 //!   `AlterColumn`, `CreateIndex`, `AddForeignKey`, ... and their inverses),
 //!   then updates the snapshot.
 //! * `zell data update [target]`, `zell data script` and `zell data list`
 //!   build a small program from the migration files and a generated `main`
-//!   that calls `data.RunMigrations` (the runtime migrator renders the DDL
+//!   that calls `orm.RunMigrations` (the runtime migrator renders the DDL
 //!   for the provider; applied migrations are recorded in `__migrations`),
 //!   and run it.
 //!
@@ -79,9 +81,39 @@ fn parse(args: &[String]) -> Result<Opts, String> {
 }
 
 impl Opts {
+    /// `--dir`, else `src/migrations` of a package (its sources are
+    /// `src/`), else `migrations` of the directory.
     fn mig_dir(&self) -> PathBuf {
-        self.dir.clone().unwrap_or_else(|| self.project.join("migrations"))
+        self.dir.clone().unwrap_or_else(|| if is_package(&self.project) { self.project.join("src/migrations") } else { self.project.join("migrations") })
     }
+}
+
+/// Whether `dir` holds a package manifest (then the ORM and its dialect
+/// come from its dependencies and only `src/` is the package's code).
+fn is_package(dir: &Path) -> bool {
+    ["zell.toml", "zell.json", "zell.yaml"].iter().any(|m| dir.join(m).is_file()) && dir.join("src").is_dir()
+}
+
+/// The program's own source files: `src/**/*.zl` of a package (without its
+/// tests), else every `.zl` file under the directory.
+fn own_files(project: &Path) -> std::io::Result<Vec<PathBuf>> {
+    if is_package(project) {
+        let mut v = crate::driver::collect_files(&project.join("src"))?;
+        v.retain(|p| !crate::doc::is_test_file(&p.to_string_lossy()));
+        return Ok(v);
+    }
+    crate::driver::collect_files(project)
+}
+
+/// Builds `sources` (the last one generated) into `exe`: with the package's
+/// dependencies (the ORM, a dialect) when `project` is a package.
+fn build_with(project: &Path, sources: Vec<crate::span::SourceFile>, exe: &Path) -> Result<PathBuf, String> {
+    let opts = crate::build::BuildOptions::new(project);
+    if is_package(project) {
+        let generated = sources.len() - 1;
+        return crate::build::build_test_sources(sources, generated, exe, &opts);
+    }
+    crate::build::build_sources(sources, exe, &opts)
 }
 
 /// Runs `zell data <args>`; returns the exit code.
@@ -113,11 +145,11 @@ pub fn run(args: &[String]) -> Result<i32, String> {
 
 /// The model of the project's contexts: the project is built with a
 /// generated `main` (its own `main` renamed, as `zell test` does) that
-/// prints `data.ModelJson<C>()` of every context (a struct embedding
-/// `data.Context`), and run. The model is built by the `data` library from
+/// prints `orm.ModelJson<C>()` of every context (a struct embedding
+/// `orm.Context`), and run. The model is built by the orm library from
 /// reflection and the contexts' `Configure`, exactly as at run time.
 pub fn project_model(project: &Path) -> Result<Value, String> {
-    let paths = crate::driver::collect_files(project).map_err(|e| format!("cannot read {}: {e}", project.display()))?;
+    let paths = own_files(project).map_err(|e| format!("cannot read {}: {e}", project.display()))?;
     if paths.is_empty() {
         return Err(format!("no .zl files in {}", project.display()));
     }
@@ -131,7 +163,7 @@ pub fn project_model(project: &Path) -> Result<Value, String> {
     let mut sources = Vec::new();
     for (f, ast) in files.iter().zip(&asts) {
         let ns = ast.namespace.to_string();
-        let imports_data = ast.imports.iter().any(|i| i.path.to_string() == "data");
+        let imports_orm = ast.imports.iter().any(|i| i.path.to_string() == "orm");
         let mut mains = Vec::new();
         for d in &ast.decls {
             match d {
@@ -139,7 +171,7 @@ pub fn project_model(project: &Path) -> Result<Value, String> {
                     let ctx = st.embeds.iter().any(|t| match &t.kind {
                         crate::ast::TypeKind::Named { path, .. } => {
                             let p = path.to_string();
-                            p == "data.Context" || (p == "Context" && imports_data)
+                            p == "orm.Context" || (p == "Context" && imports_orm)
                         }
                         _ => false,
                     });
@@ -158,19 +190,18 @@ pub fn project_model(project: &Path) -> Result<Value, String> {
         sources.push(crate::span::SourceFile::new(f.path.clone(), text));
     }
     if contexts.is_empty() {
-        return Err("the project has no context (a struct embedding data.Context with data.Set<T> fields)".into());
+        return Err("the project has no context (a struct embedding orm.Context with orm.Set<T> fields; the ORM is the package github.com/zell-lang/orm)".into());
     }
-    let mut main = String::from("namespace zelldatamodel__\n\nimport data\nimport io\n\nfunc main() {\n");
+    let mut main = String::from("namespace zelldatamodel__\n\nimport orm\nimport io\n\nfunc main() {\n");
     for c in &contexts {
-        main.push_str(&format!("    println(data.ModelJson<{c}>())\n"));
+        main.push_str(&format!("    println(orm.ModelJson<{c}>())\n"));
     }
     main.push_str("}\n");
     sources.push(crate::span::SourceFile::new(project.join("<zell data model>.zl").display().to_string(), main));
     let tmp = std::env::temp_dir().join(format!("zell_data_model_{}", std::process::id()));
     std::fs::create_dir_all(&tmp).map_err(|e| format!("cannot create {}: {e}", tmp.display()))?;
     let exe = tmp.join("model");
-    let opts = crate::build::BuildOptions::new(project);
-    let out = crate::build::build_sources(sources, &exe, &opts).and_then(|exe| std::process::Command::new(&exe).output().map_err(|e| format!("cannot run {}: {e}", exe.display())));
+    let out = build_with(project, sources, &exe).and_then(|exe| std::process::Command::new(&exe).output().map_err(|e| format!("cannot run {}: {e}", exe.display())));
     let _ = std::fs::remove_dir_all(&tmp);
     let out = out?;
     if !out.status.success() {
@@ -251,7 +282,7 @@ fn column_src(c: &Value) -> String {
     if !s(c, "default").is_empty() {
         f.push(format!("Default: {}", lit(&s(c, "default"))));
     }
-    format!("Column{{{}}}", f.join(", "))
+    format!("ColumnSpec{{{}}}", f.join(", "))
 }
 
 fn fk_src(fk: &Value) -> String {
@@ -414,7 +445,7 @@ fn migration_add(o: &Opts, name: &str) -> Result<(), String> {
     let ctxs = arr(&model, "contexts");
     let ctx = match &o.context {
         Some(c) => ctxs.iter().find(|x| s(x, "name") == *c).ok_or_else(|| format!("no context named {c}"))?,
-        None => ctxs.first().ok_or("the project has no context (a struct embedding data.Context with data.Set<T> fields)")?,
+        None => ctxs.first().ok_or("the project has no context (a struct embedding orm.Context with orm.Set<T> fields; the ORM is the package github.com/zell-lang/orm)")?,
     };
     let ns = s(ctx, "namespace");
     let ns = if ns.is_empty() { "migrations".to_string() } else { format!("{ns}.migrations") };
@@ -431,7 +462,7 @@ fn migration_add(o: &Opts, name: &str) -> Result<(), String> {
     }
     let id = format!("{}_{name}", timestamp());
     let src = format!(
-        "// Generated by `zell data migration add {name}` (data). Migrations\n// are ordinary code: edit them as needed; the model they lead to is\n// in snapshot.json next to this file.\nnamespace {ns}\n\nimport data\n\n@migration({})\nstruct {name} {{\n    func Up(m *Migrator) {{\n{up}    }}\n\n    func Down(m *Migrator) {{\n{down}    }}\n}}\n",
+        "// Generated by `zell data migration add {name}` (orm). Migrations\n// are ordinary code: edit them as needed; the model they lead to is\n// in snapshot.json next to this file.\nnamespace {ns}\n\nimport orm\n\n@Migration({})\nstruct {name} {{\n    func Up(m *Migrator) {{\n{up}    }}\n\n    func Down(m *Migrator) {{\n{down}    }}\n}}\n",
         lit(&id)
     );
     std::fs::create_dir_all(&dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
@@ -456,7 +487,7 @@ fn run_migrations(o: &Opts, command: &str, target: &str) -> Result<i32, String> 
         return Err("no data source: pass --dsn (or set ZELL_DATA_DSN)".into());
     }
     let main = format!(
-        "namespace zelldatacli\n\nimport data\n\nasync func main() void! {{\n    var p = ParseProvider({})?\n    await RunMigrations(p, {}, Migrations(), {}, {})?\n}}\n",
+        "namespace zelldatacli\n\nimport orm\n\nasync func main() void! {{\n    var p = ParseProvider({})?\n    await RunMigrations(p, {}, Migrations(), {}, {})?\n}}\n",
         lit(&o.provider),
         lit(&o.dsn),
         lit(command),
@@ -466,8 +497,12 @@ fn run_migrations(o: &Opts, command: &str, target: &str) -> Result<i32, String> 
     let tmp = std::env::temp_dir().join(format!("zell_data_{}", std::process::id()));
     std::fs::create_dir_all(&tmp).map_err(|e| format!("cannot create {}: {e}", tmp.display()))?;
     let exe = tmp.join("migrate");
-    let opts = crate::build::BuildOptions::new(&dir);
-    let r = crate::build::build_sources(sources, &exe, &opts);
+    let r = if is_package(&o.project) {
+        build_with(&o.project, sources, &exe)
+    } else {
+        let opts = crate::build::BuildOptions::new(&dir);
+        crate::build::build_sources(sources, &exe, &opts)
+    };
     let r = r.and_then(|exe| std::process::Command::new(&exe).status().map_err(|e| format!("cannot run {}: {e}", exe.display())));
     let _ = std::fs::remove_dir_all(&tmp);
     Ok(r?.code().unwrap_or(1))

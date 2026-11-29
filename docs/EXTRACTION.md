@@ -8,9 +8,9 @@ yet; `data` is plain library code (no compiler support), ready to move.
 
 | Repo | What | Source today |
 |---|---|---|
-| `db` | base database interfaces (connections, transactions, rows, driver interface) and the ORM (models, queries on expression trees, change tracking) | `std/database/sql`, `std/data/*.zl` |
-| `sqlite` | SQLite driver for `db` | `runtime/src/std_sqlite.c`, `std/database/sqlite` |
-| `postgres` | PostgreSQL driver | `std/database/postgres` |
+| `orm` | the ORM (models, queries on expression trees, change tracking, migrations) | moved 2026-11-28 (was `std/data`); `database.sql` stays in the stdlib (user decision), `db` is not used |
+| `sqlite` | the ORM's SQLite dialect | moved 2026-11-28 (the dialect of `std/data`); the driver stays `database.sqlite` in the stdlib (runtime C layer) |
+| `postgres` | PostgreSQL driver and the ORM's PostgreSQL dialect | moved 2026-11-28 (was `std/database/postgres` and the dialect of `std/data`) |
 | `mysql`, `mssql`, `oracle` | drivers for MySQL/MariaDB, SQL Server, Oracle | new |
 | `migrate` | schema migration tool (executable) | `std/data/data_migrate.zl` |
 | `redis` | Redis client | moved 2026-11-28 (was `std/data/redis`) |
@@ -41,29 +41,26 @@ Stays in stdlib: `log`, `diag`, and every other root in `STD_ROOTS`
    left in the root, updates imports in examples/tests/guides, and keeps
    outputs identical.
 
-### What the move of `data` to `zell-lang/db` still needs
+### How the move of `data` was done (2026-11-28)
 
-- **Process-wide state.** The context models are cached in the runtime's
-  slot map (`diag.rtSlots`/`rtLock`, internal to the stdlib), because
-  stdlib sources cannot declare global variables. A package can: the
-  cache becomes a package-level `var` with a lock.
-- **`unsafe`.** The identity map keys entities by address
-  (`unsafe.ReadInt(unsafe.AddrOf(a), 8)` in `ptrKey`): the package needs
-  `unsafe = true` in `[capabilities]`, or the identity map keyed otherwise.
-- **Its own namespace in the translator.** `data_sql.zl` recognises its
-  tree functions by full name (`data.Any`, `data.Group.Count`); the
-  prefix must become the package's namespace.
-- **Abstract checks.** Stdlib generic code is not checked abstractly; a
-  package's is. `migrationEntry<M>` calls `Up` on an unconstrained `M`,
-  and the static-switch bodies of `bindContext`/`buildContextModel` rely
-  on instance-only checking; they need bounds (`M: upper`) or the shape
-  checks moved behind static `if`s.
-- **The `zell data` CLI** (`compiler/src/datacli.rs`) stays in the
-  compiler until `migrate` exists as a tool (below); it only uses the
-  library API (`data.ModelJson`, `data.RunMigrations`, `Migrations()`).
-- **SQLite's native layer** (below), and the imports of every spec,
-  example and benchmark that uses `data` (`tests/spec/data`,
-  `benchmarks/orm_sqlite`, `compiler/tests/fixtures/data`).
+- **Process-wide state**: the dialect registry and the model cache are
+  package variables, created on first use (a dialect package registers
+  from its own global initialiser, which may run first: initialisers are
+  not ordered across packages through function calls), the cache under a
+  `task.SpinLock`.
+- **`unsafe`**: the orm manifest has `[capabilities] unsafe = true`.
+- **Names**: the translator matches `orm.Any`, `orm.Like`, ... and the
+  PostgreSQL functions `postgres.ILike`, ...; error messages start with
+  `orm:`; attributes are capitalised.
+- **Abstract checks**: needed `E: Comparable` on the PostgreSQL array
+  functions; the rest passed.
+- **The `zell data` CLI** stays in the compiler; for a project with a
+  manifest it builds the model and the migrator with the project's
+  dependencies (`build_test_sources`), migrations default to
+  `src/migrations`.
+- **Tests**: the ORM suite is orm's (dev-dependencies on the dialect
+  packages, which depend on orm: the graph resolves them to the member),
+  the CLI test is `compiler/tests/data.rs` over local checkouts.
 
 ### Dialects: the driver plug-in of `db`
 

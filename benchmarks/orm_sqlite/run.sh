@@ -1,5 +1,5 @@
 #!/bin/bash
-# orm_sqlite: data (main.zl) vs GORM and database/sql (main.go -impl=...),
+# orm_sqlite: the orm package (src/main.zl) vs GORM and database/sql (main.go -impl=...),
 # on SQLite in memory and in a file (under $TMPDIR), and on PostgreSQL
 # when its server binaries are installed (pg.sh starts a throwaway cluster
 # on PGPORT, default 55433; PG=0 skips it). RUNS rounds (default 5),
@@ -19,7 +19,7 @@ cleanup() {
     rm -rf "$out"
 }
 trap cleanup EXIT
-"$ZELL" build "$here/main.zl" --release -o "$out/zell"
+"$ZELL" build "$here" --release -o "$out/zell"
 (cd "$here" && go build -o "$out/go" main.go)
 
 stores="memory file"

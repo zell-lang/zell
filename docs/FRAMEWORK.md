@@ -198,7 +198,17 @@ switch any {
 Без фреймворка HTTP-сервисы пишутся на `net.http` (роутер по методу и
 пути, middleware `CORS`/`Gzip`, HTTP/2, WebSocket) и `net.http.test`.
 
-## 3. Данные: `database.sql` и `zell.data` (ORM уровня EF Core)
+## 3. Данные: `database.sql` и ORM (уровня EF Core)
+
+> С 2026-11-28 ORM — пакет `github.com/zell-lang/orm` (пространство имён
+> `orm`, был stdlib `data`); диалекты — в пакетах драйверов
+> `github.com/zell-lang/sqlite` и `github.com/zell-lang/postgres` (там же
+> драйвер PostgreSQL, был `database.postgres`, его функции запросов
+> `postgres.ILike`, ... и `postgres.Notify`/`postgres.Subscribe`).
+> `database.sql` и драйвер `database.sqlite` остаются в stdlib. Атрибуты
+> пакета — с заглавной (`@Table`, `@Key`, `@Column`, `@Jsonb`,
+> `@Migration`), колонка мигратора — `orm.ColumnSpec`. Ниже имена уже
+> пакетные; описание реализации — состояние на момент переноса.
 
 ### `database.sql`
 
@@ -206,7 +216,7 @@ switch any {
   соединений; драйверы PostgreSQL, MySQL, SQLite (нативные, на Zell),
   SQL Server и ClickHouse позже.
 - Типизированные запросы: `db.Query<User>("select ... where id = $1", id)`
-  маппит строки в структуры по именам столбцов и `@column`.
+  маппит строки в структуры по именам столбцов и `@Column`.
 
 #### Статус реализации (`database.sql`)
 
@@ -257,7 +267,7 @@ switch any {
   Stmt!`, `Conn()` (выделенное соединение), `Raw(f)` (доступ к соединению
   драйвера). Таймауты — `task.WithTimeout`: отменённый запрос прерывается,
   его соединение выбрасывается.
-- PostgreSQL (`database.postgres`, на Zell поверх `net`/
+- PostgreSQL (пакет `postgres` (github.com/zell-lang/postgres), на Zell поверх `net`/
   `net.tls`): DSN `postgres://user:pass@host:port/db?sslmode=...` и
   `key=value`, переменные `PG*`, Unix-сокеты (`host=/dir`); sslmode
   `disable/allow/prefer/require/verify-ca/verify-full` (`sslrootcert`);
@@ -286,21 +296,21 @@ switch any {
 ### `zell.data` (ORM)
 
 ```zell
-@table("users")
+@Table("users")
 struct User {
-    @key @autoincrement Id      int
-    @column("email") @index(unique: true) Email string
-    @maxLength(100)             Name    string
-    @hasMany(foreignKey: "UserId") Orders  []Order
-    @default("now()")           CreatedAt time.Time
+    @Key @Autoincrement Id      int
+    @Column("email") @Index(unique: true) Email string
+    @MaxLength(100)             Name    string
+    @HasMany(foreignKey: "UserId") Orders  []Order
+    @Default("now()")           CreatedAt time.Time
 }
 
 struct ShopContext {
-    data.Context
-    Users  data.Set<User>
-    Orders data.Set<Order>
+    orm.Context
+    Users  orm.Set<User>
+    Orders orm.Set<Order>
 
-    func Configure(m *data.ModelBuilder) {
+    func Configure(m *orm.ModelBuilder) {
         m.Entity<User>().HasIndex((u) => u.Email).IsUnique()
     }
 }
@@ -326,13 +336,13 @@ await ctx.SaveChanges()?        // change tracking: UPDATE только изме
   по типам; иначе запроса), а не молчаливая загрузка всей таблицы в
   память.
 - Change tracking, unit of work, транзакции, оптимистичная блокировка
-  (`@concurrencyToken`), ленивые и явные загрузки, split queries,
+  (`@ConcurrencyToken`), ленивые и явные загрузки, split queries,
   пакетные вставки, raw SQL с маппингом, compiled queries по умолчанию.
 - **Миграции**: `zell data migration add AddUsers` сравнивает модель со
   снимком и генерирует миграцию на Zell; `zell data update` применяет;
   миграции — обычный код в репозитории.
 - Провайдеры: PostgreSQL, MySQL, SQLite; шаблон провайдера для остальных.
-- Лёгкая альтернатива в том же пакете: `data.Dapper`-стиль
+- Лёгкая альтернатива в том же пакете: `orm.Dapper`-стиль
   (`db.Query<T>(sql, args)`) без трекинга.
 - NoSQL: `zell.data.redis`, `zell.data.mongo` отдельными пакетами.
 
@@ -340,28 +350,28 @@ await ctx.SaveChanges()?        // change tracking: UPDATE только изме
 
 | Возможность | SQLite | PostgreSQL | API |
 |---|---|---|---|
-| Подзапросы `EXISTS`/`NOT EXISTS` (в т.ч. коррелированные) | ✓ | ✓ | `data.Exists(data.Where(orders, (o) => o.UserId == u.Id))`, `data.NotExists(q)` |
-| `IN (SELECT …)` | ✓ | ✓ | `data.In(u.Id, ctx.Orders.Select((o) => o.UserId))` |
-| Скалярные подзапросы | ✓ | ✓ | `data.CountOf(q)`, `SumOf/MinOf/MaxOf/AverageOf(q, (o) => o.Total)`, `data.Value(proj)` |
-| `LEFT JOIN`, `CROSS JOIN` | ✓ | ✓ | `q.LeftJoin(ctx.Orders, ok, ik, (u, o) => (u.Name, data.Nullable(o.Total)))`, `o == nil`, `q.CrossJoin(s, (a, b) => …)` |
+| Подзапросы `EXISTS`/`NOT EXISTS` (в т.ч. коррелированные) | ✓ | ✓ | `orm.Exists(orm.Where(orders, (o) => o.UserId == u.Id))`, `orm.NotExists(q)` |
+| `IN (SELECT …)` | ✓ | ✓ | `orm.In(u.Id, ctx.Orders.Select((o) => o.UserId))` |
+| Скалярные подзапросы | ✓ | ✓ | `orm.CountOf(q)`, `SumOf/MinOf/MaxOf/AverageOf(q, (o) => o.Total)`, `orm.Value(proj)` |
+| `LEFT JOIN`, `CROSS JOIN` | ✓ | ✓ | `q.LeftJoin(ctx.Orders, ok, ik, (u, o) => (u.Name, orm.Nullable(o.Total)))`, `o == nil`, `q.CrossJoin(s, (a, b) => …)` |
 | `RIGHT JOIN`, `FULL JOIN` | ≥ 3.39 (ошибка при выполнении иначе) | ✓ | `q.RightJoin(...)`, `q.FullJoin(...)` |
 | `GROUP BY` + `HAVING`, составной ключ, `ORDER BY` агрегата | ✓ | ✓ | `GroupBy((o) => (o.A, o.B)).Where((g) => g.Sum((o) => o.Qty) > 3).OrderByDescending((g) => g.Count())` |
 | `UNION [ALL]`, `INTERSECT`, `EXCEPT` | ✓ | ✓ | `a.Union(b)`, `UnionAll`, `Intersect`, `Except` (запросы и проекции) |
 | CTE, `WITH RECURSIVE` | ✓ | ✓ | `q.AsCte("name")`, `q.Recursive((child, parent) => child.ParentId == parent.Id)` |
-| Оконные функции | ✓ | ✓ (с приведениями) | `data.RowNumber/Rank/DenseRank(w)`, `Lag/Lead(x, w)` (указатель), `SumOver/AverageOver/MinOver/MaxOver(x, w)`, `CountOver(w)`, `w = data.Over().PartitionBy(…).OrderBy(…)` |
+| Оконные функции | ✓ | ✓ (с приведениями) | `orm.RowNumber/Rank/DenseRank(w)`, `Lag/Lead(x, w)` (указатель), `SumOver/AverageOver/MinOver/MaxOver(x, w)`, `CountOver(w)`, `w = orm.Over().PartitionBy(…).OrderBy(…)` |
 | `ON CONFLICT … DO UPDATE/DO NOTHING` | ✓ | ✓ | `Upsert`, `UpsertBy`, `UpsertWith(e, (x) => x.Email, (x) => x.Name)`, `InsertOrIgnore(e, (x) => x.Email)` |
 | `RETURNING` в UPDATE/DELETE | ≥ 3.35 | ✓ | `q.ExecuteUpdateReturning(f, (u) => u.Id)`, `q.ExecuteDeleteReturning((u) => (u.Id, u.Name))` |
-| Сырые фрагменты (параметры связаны) | ✓ | ✓ | `data.Sql1<string>("lower(?)", u.Name)`, `Sql`, `Sql2`, `Sql3`; `??` — буквальный `?` |
-| `LIKE … ESCAPE` | ✓ | ✓ | `data.Like(u.Name, data.EscapeLike(q) + "%")` |
-| `jsonb`-документы, пути | JSON-текст, `json_extract` | `jsonb`, `->>`/`#>>` с приведением | `@data.jsonb Meta Meta`; `u.Meta.Limits.Seats > 1` |
+| Сырые фрагменты (параметры связаны) | ✓ | ✓ | `orm.Sql1<string>("lower(?)", u.Name)`, `Sql`, `Sql2`, `Sql3`; `??` — буквальный `?` |
+| `LIKE … ESCAPE` | ✓ | ✓ | `orm.Like(u.Name, orm.EscapeLike(q) + "%")` |
+| `jsonb`-документы, пути | JSON-текст, `json_extract` | `jsonb`, `->>`/`#>>` с приведением | `@Jsonb Meta Meta`; `u.Meta.Limits.Seats > 1` |
 | Операторы `jsonb` | ошибка | ✓ | `JsonContains` (`@>`), `JsonContainedBy` (`<@`), `JsonHasKey` (`?`), `JsonHasAnyKey` (`?\|`), `JsonHasAllKeys` (`?&`), `JsonPathExists` (`@?`), `JsonPathMatch` (`@@`), `JsonSet` (`jsonb_set`) |
-| Массивы `[]T` | JSON-массив, `len` | `text[]`/`bigint[]`… | `ArrayContains` (`@>`), `ArrayContainedBy`, `ArrayOverlaps` (`&&`), `x == data.AnyOf(u.Tags)`, `len` (`cardinality`) — операторы только PostgreSQL |
-| `ILIKE`, регулярные выражения | ошибка | ✓ | `data.ILike`, `data.Regex` (`~`), `data.IRegex` (`~*`) |
-| Полнотекстовый поиск | ошибка | ✓ | `data.Matches(data.ToTsVector("english", u.Bio), data.PlainToTsQuery("english", q))`, `WebSearchToTsQuery`, `ToTsQuery`, `TsRank` |
+| Массивы `[]T` | JSON-массив, `len` | `text[]`/`bigint[]`… | `ArrayContains` (`@>`), `ArrayContainedBy`, `ArrayOverlaps` (`&&`), `x == postgres.AnyOf(u.Tags)`, `len` (`cardinality`) — операторы только PostgreSQL |
+| `ILIKE`, регулярные выражения | ошибка | ✓ | `postgres.ILike`, `postgres.Regex` (`~`), `postgres.IRegex` (`~*`) |
+| Полнотекстовый поиск | ошибка | ✓ | `postgres.Matches(postgres.ToTsVector("english", u.Bio), postgres.PlainToTsQuery("english", q))`, `WebSearchToTsQuery`, `ToTsQuery`, `TsRank` |
 | `DISTINCT ON` | ошибка | ✓ | `q.DistinctOn((o) => o.UserId)` |
 | Блокировки строк | ошибка | ✓ | `q.ForUpdate()`, `ForShare()`, `SkipLocked()`, `NoWait()` |
-| `LISTEN`/`NOTIFY` | ошибка | ✓ | `await ctx.Notify("ch", "x")`, `var s = await ctx.Listen("ch")?; await s.C.Recv()`, `s.Close()` |
-| GIN-индексы | обычный индекс | `USING gin` | `@data.index(using: "gin")`, `Migrator.CreateIndexUsing` |
+| `LISTEN`/`NOTIFY` | ошибка | ✓ | `await postgres.Notify(ctx.Context, "ch", "x")`, `var s = await postgres.Subscribe(ctx.Context, "ch")?; await s.C.Recv()`, `s.Close()` |
+| GIN-индексы | обычный индекс | `USING gin` | `@Index(using: "gin")`, `Migrator.CreateIndexUsing` |
 
 #### Типы столбцов и NULL (2026-10-26)
 
@@ -370,18 +380,18 @@ await ctx.SaveChanges()?        // change tracking: UPDATE только изме
 
 | Поле | SQLite | PostgreSQL | nil | Запрос |
 |---|---|---|---|---|
-| `@data.jsonb Meta Meta` (структура, map) | `TEXT` (JSON) | `jsonb` | — (`NOT NULL`) | `u.Meta.Plan == "pro"`: `json_extract(c, '$.Plan')` / `c ->> 'Plan'` |
-| `@data.jsonb Meta *Meta` | `TEXT` | `jsonb` | SQL NULL (не JSON `null`) | `u.Meta == nil` → `IS NULL` |
+| `@Jsonb Meta Meta` (структура, map) | `TEXT` (JSON) | `jsonb` | — (`NOT NULL`) | `u.Meta.Plan == "pro"`: `json_extract(c, '$.Plan')` / `c ->> 'Plan'` |
+| `@Jsonb Meta *Meta` | `TEXT` | `jsonb` | SQL NULL (не JSON `null`) | `u.Meta == nil` → `IS NULL` |
 | `*T`, `[]T`, `*time.Time` внутри документа | JSON `null` | JSON `null` | `nil` ↔ `null` | `u.Meta.Owner == nil` → `json_extract(c, '$.Owner') IS NULL` / `(c #>> '{Owner}') IS NULL` |
-| `@data.jsonb Items []Item` | `TEXT` (JSON-массив) | `jsonb` | — (`nil` пишется как `[]`) | `data.Any(u.Items, (it) => it.Qty > 2)` → `EXISTS (SELECT 1 FROM json_each(c) AS e1 WHERE json_extract(e1.value, '$.Qty') > ?)` / `jsonb_array_elements(c) AS e1 WHERE ((e1 ->> 'Qty'))::bigint > $1`; `data.All/Count/Sum/Min/Max/Average`; `len(u.Items)` → `json_array_length` / `jsonb_array_length` |
-| `@data.jsonb Extra *[]Item` | `TEXT` | `jsonb` | SQL NULL ≠ `[]` | `u.Extra == nil`; `data.Any(*u.Extra, …)` (у NULL нет элементов), `len(*u.Extra)` — NULL |
-| `[]Item` внутри документа | JSON | JSON | `null` | `data.Any(u.Meta.Lines, …)`, `len(u.Meta.Lines)`: путь `#>` (в PostgreSQL — NULL, если там не массив) |
-| `[]Item` без `@data.jsonb` | — | — | — | навигация, если у `Item` есть ключ (`Id`, `ItemId`, `@key`); иначе ошибка компиляции «… mark it @data.jsonb …» |
+| `@Jsonb Items []Item` | `TEXT` (JSON-массив) | `jsonb` | — (`nil` пишется как `[]`) | `orm.Any(u.Items, (it) => it.Qty > 2)` → `EXISTS (SELECT 1 FROM json_each(c) AS e1 WHERE json_extract(e1.value, '$.Qty') > ?)` / `jsonb_array_elements(c) AS e1 WHERE ((e1 ->> 'Qty'))::bigint > $1`; `orm.All/Count/Sum/Min/Max/Average`; `len(u.Items)` → `json_array_length` / `jsonb_array_length` |
+| `@Jsonb Extra *[]Item` | `TEXT` | `jsonb` | SQL NULL ≠ `[]` | `u.Extra == nil`; `orm.Any(*u.Extra, …)` (у NULL нет элементов), `len(*u.Extra)` — NULL |
+| `[]Item` внутри документа | JSON | JSON | `null` | `orm.Any(u.Meta.Lines, …)`, `len(u.Meta.Lines)`: путь `#>` (в PostgreSQL — NULL, если там не массив) |
+| `[]Item` без `@Jsonb` | — | — | — | навигация, если у `Item` есть ключ (`Id`, `ItemId`, `@Key`); иначе ошибка компиляции «… mark it @Jsonb …» |
 | `[]T` скаляров (`[]string`, `[]int`…) | `TEXT` (JSON-массив) | `text[]`, `bigint[]`… | — (`NOT NULL`, `nil` пишется как пустой массив) | `len(u.Tags)` → `json_array_length` / `cardinality` |
 | `*[]T` скаляров | `TEXT` | `text[]`… | SQL NULL ≠ пустой массив | `u.Tags == nil` → `IS NULL`; `len(*u.Tags)` — NULL для NULL |
 | `Status` (enum без полей) | `TEXT` (имя варианта) | `text` | — | `u.State == Status.Active` (имя — параметр) |
-| `*Status` | `TEXT` | `text` | SQL NULL | `u.Review == nil`, `*u.Review == Status.Active`; родной `CREATE TYPE … AS ENUM` — через `@data.column(type: "mood")` (параметр текстом, тип выводит сервер) |
-| `@data.uuidColumn Id string` (`*string`) | `TEXT` | `uuid` | SQL NULL для `*string` | `u.Ref == x`, `data.In` (строковые функции в PostgreSQL требуют `::text`); значения — `uuid.New()` (строка) |
+| `*Status` | `TEXT` | `text` | SQL NULL | `u.Review == nil`, `*u.Review == Status.Active`; родной `CREATE TYPE … AS ENUM` — через `@Column(type: "mood")` (параметр текстом, тип выводит сервер) |
+| `@UuidColumn Id string` (`*string`) | `TEXT` | `uuid` | SQL NULL для `*string` | `u.Ref == x`, `orm.In` (строковые функции в PostgreSQL требуют `::text`); значения — `uuid.New()` (строка) |
 | `time.Duration` (`*time.Duration`) | `INTEGER` (наносекунды) | `interval` (точность — микросекунды) | SQL NULL для указателя | `u.Ttl > limit`: параметр — наносекунды / `'N microseconds'` |
 | `math.big.Decimal` (`*…`) | `TEXT` | `numeric` | SQL NULL для указателя | `u.Price > x` |
 
@@ -409,7 +419,7 @@ PostgreSQL читается в стиле `IntervalStyle = postgres` (`1 day
 Ошибки «не поддерживается» — при выполнении запроса (провайдер
 известен только во время выполнения): `data: ... ILike is not supported
 by sqlite (a PostgreSQL function)`; ошибки компиляции — у неверных типов
-(`Sum` строк, `data.Sql` с нелитеральным текстом — при выполнении).
+(`Sum` строк, `orm.Sql` с нелитеральным текстом — при выполнении).
 Захваченный запрос в лямбде делает её план некэшируемым (SQL зависит от
 запроса).
 
@@ -430,7 +440,7 @@ INSERT/UPDATE/DELETE), а всё, что различается, спрашив�
 | `Name()` | `"sqlite"`, `"postgres"`: ключ реестра и имя в ошибках |
 | `Open(dsn)` (`Opener`) | пул соединений драйвера |
 | `BindArray(xs)` | значение столбца-массива (PostgreSQL — массив, SQLite — JSON) |
-| `JsonExtract(col, keys, asJson)`, `JsonEach(arr, alias)`, `JsonElement(alias, t)`, `JsonLength(arr)` | пути в документ (`#>`/`#>>`, `json_extract`), элементы JSON-массива (`jsonb_array_elements`, `json_each`) и его длина — для `nil`-проверок членов, `data.Any/All` и `len` |
+| `JsonExtract(col, keys, asJson)`, `JsonEach(arr, alias)`, `JsonElement(alias, t)`, `JsonLength(arr)` | пути в документ (`#>`/`#>>`, `json_extract`), элементы JSON-массива (`jsonb_array_elements`, `json_each`) и его длина — для `nil`-проверок членов, `orm.Any/All` и `len` |
 | `Quote(ident)`, `Placeholder(n)` | кавычки идентификаторов (DDL; запросы ядро пишет в ANSI-кавычках), `?` / `$n` |
 | `Paging(take, skip)` | `LIMIT/OFFSET` (MSSQL/Oracle: `OFFSET … FETCH`) |
 | `MaxParams()`, `MultiRowDefaultValues()` | пакетная вставка |
@@ -439,8 +449,8 @@ INSERT/UPDATE/DELETE), а всё, что различается, спрашив�
 | `Returning()`, `Lock(mode, wait)`, `DistinctOn()`, `Require(feature)` | `RETURNING`, `FOR UPDATE/SHARE`, `DISTINCT ON`, проверка версии (SQLite < 3.39 — без `RIGHT/FULL JOIN`) |
 | `ColumnType`, `DefaultSql`, `ColumnDef`, `ZeroLiteral`, `AlterColumn`, `AddForeignKey`, `DropForeignKey`, `CreateIndex` | DDL миграций |
 
-`Provider` (`data.Provider.Postgres`/`.Sqlite`) разрешается в `Dialect`
-по имени через реестр (`data.RegisterDialect(d)`, `data.DialectByName`);
+`Provider` (`orm.Provider.Postgres`/`.Sqlite`) разрешается в `Dialect`
+по имени через реестр (`orm.RegisterDialect(d)`, `orm.DialectByName`);
 встроенные диалекты — `data_sqlite.zl` (`SqliteDialect`) и
 `data_postgres.zl` (`PostgresDialect`), по файлу на будущий репозиторий
 драйвера. Функции, которые есть только в одной базе (PostgreSQL:
@@ -453,8 +463,8 @@ INSERT/UPDATE/DELETE), а всё, что различается, спрашив�
 #### Статус реализации (`data`)
 
 Реализовано как `data` (пока нет реестра пакетов; `import data` —
-короткие имена `@table`, `Context`, `Set<T>`, или полный путь
-`data.X`) — обычный библиотечный код без поддержки в компиляторе
+короткие имена `@Table`, `Context`, `Set<T>`, или полный путь
+`orm.X`) — обычный библиотечный код без поддержки в компиляторе
 (2026-10-26; до этого модель и перевод лямбд жили в `sema/orm*.rs`).
 Исходники — `compiler/src/sema/stdlib_src/data*.zl`: `data.zl`
 (контекст, наборы, трекинг), `data_model.zl` (модель из рефлексии и
@@ -462,15 +472,15 @@ INSERT/UPDATE/DELETE), а всё, что различается, спрашив�
 деревьев выражений в SQL, кэш планов), `data_query.zl` (запросы),
 `data_save.zl`, `data_migrate.zl`; CLI — `compiler/src/datacli.rs`
 (собирает проект со сгенерированным `main`, печатающим
-`data.ModelJson<C>()`); тесты — `tests/spec/data/` и
+`orm.ModelJson<C>()`); тесты — `tests/spec/data/` и
 `compiler/tests/data.rs` (настоящий PostgreSQL 16 и CLI миграций).
 
-- ✓ **Модель из рефлексии.** Атрибуты `@table("users")`, `@key`
-  (`@key(generated: false)`), `@autoincrement`, `@column("email", type:
-  "varchar(20)")`, `@index` / `@index(unique: true, name:)`,
-  `@maxLength(n)`, `@required`, `@default("now()")`, `@concurrencyToken`,
-  `@ignore`, `@hasMany(foreignKey:)`, `@hasOne(foreignKey:)`,
-  `@belongsTo(foreignKey:)`, `@manyToMany(through:)`. Соглашения: ключ —
+- ✓ **Модель из рефлексии.** Атрибуты `@Table("users")`, `@Key`
+  (`@Key(generated: false)`), `@Autoincrement`, `@Column("email", type:
+  "varchar(20)")`, `@Index` / `@Index(unique: true, name:)`,
+  `@MaxLength(n)`, `@Required`, `@Default("now()")`, `@ConcurrencyToken`,
+  `@Ignore`, `@HasMany(foreignKey:)`, `@HasOne(foreignKey:)`,
+  `@BelongsTo(foreignKey:)`, `@ManyToMany(through:)`. Соглашения: ключ —
   `Id` или `<Тип>Id` (целый ключ генерируется базой), таблица — snake_case
   во множественном числе (`OrderLine` → `order_lines`), столбцы —
   snake_case, внешний ключ — `<Сущность>Id` (у `[]Order` — `Order.UserId`,
@@ -479,8 +489,8 @@ INSERT/UPDATE/DELETE), а всё, что различается, спрашив�
   ключах, `ON DELETE CASCADE` (`SET NULL` для nullable). Типы столбцов:
   целые, `float`, `bool`, `string`, `[]byte`, `time.Time`, `big.Decimal`,
   `json.Value`, простые enum (по имени), nullable — `*T` и `sql.Null<T>`.
-  Метод `Configure(m *data.ModelBuilder)` контекста выполняется один раз,
-  когда строится модель типа контекста (первый `data.Open<C>()`):
+  Метод `Configure(m *orm.ModelBuilder)` контекста выполняется один раз,
+  когда строится модель типа контекста (первый `orm.Open<C>()`):
   `m.Entity<User>().HasIndex((u) => u.Email).IsUnique()`, `ToTable`,
   `HasKey`, `Ignore`, `Property(...)` с `HasColumnName/HasMaxLength/
   IsRequired/HasDefaultSql/IsConcurrencyToken/HasColumnType/
@@ -491,23 +501,23 @@ INSERT/UPDATE/DELETE), а всё, что различается, спрашив�
   атрибуты полей) для каждой сущности, достижимой из наборов контекста, и
   кэшируется на тип контекста; чтение строк и значения столбцов
   развёрнуты по `reflect.Fields<T>()` (без рефлексии во время
-  выполнения). Ошибки типов полей (неотображаемый тип, `@maxLength` не у
-  строки, `@autoincrement` не у целого) — ошибки компиляции из библиотеки
+  выполнения). Ошибки типов полей (неотображаемый тип, `@MaxLength` не у
+  строки, `@Autoincrement` не у целого) — ошибки компиляции из библиотеки
   (`reflect.Error`); поле-структура по значению — не навигация (нужен
   `*E` или `[]E`). Ошибки отношений (нет внешнего ключа, несовместимые
-  типы ключей) — ошибка `data.Open` (`OpenDB` паникует).
-- ✓ **Контекст и наборы.** `data.Open<C>(provider, dsn) *C!` и
-  `data.OpenDB<C>(provider, *sql.DB) *C` (у SQLite `:memory:` — одно
+  типы ключей) — ошибка `orm.Open` (`OpenDB` паникует).
+- ✓ **Контекст и наборы.** `orm.Open<C>(provider, dsn) *C!` и
+  `orm.OpenDB<C>(provider, *sql.DB) *C` (у SQLite `:memory:` — одно
   соединение); `ctx.Users.Add/AddRange/Attach/Update/Remove`,
   `Find(key)` (сначала карта идентичности), `Local()`, `Upsert(e)` и
   `UpsertBy(e, (u) => u.Email)` (`INSERT ... ON CONFLICT ... DO UPDATE`),
   `await ctx.SaveChanges()` — единица работы в одной транзакции:
   вставки пакетами до 100 строк одним `INSERT ... VALUES (...), (...)
-  RETURNING` (ключи и значения `@default` читаются обратно), обновления
+  RETURNING` (ключи и значения `@Default` читаются обратно), обновления
   только изменившихся столбцов (сравнение со снимком значений, снятым при
   загрузке или последнем сохранении), удаления; оптимистичная блокировка
-  `@concurrencyToken` (целый токен увеличивается при каждом UPDATE; нет
-  затронутой строки — `data.ConcurrencyError`, `data.IsConcurrencyError`,
+  `@ConcurrencyToken` (целый токен увеличивается при каждом UPDATE; нет
+  затронутой строки — `orm.ConcurrencyError`, `orm.IsConcurrencyError`,
   ничего не сохраняется). `ctx.Transaction(async () => { ... })` (вложенные
   присоединяются), `AsNoTracking()`, `ctx.Entry(e)` (`State()`,
   `ChangedColumns()`, `Reload()`, `Detach()`,
@@ -531,15 +541,15 @@ INSERT/UPDATE/DELETE), а всё, что различается, спрашив�
   арифметика, `+` строк (`||`), `nil`-проверки и `*u.Age` у nullable,
   `time.Time` (`<`, `==`), `strings.HasPrefix/HasSuffix/Contains/ToUpper/
   ToLower/Trim`, `len`, `float()/int()`, `slices.Contains(ids, u.Id)`
-  (`IN`), навигации (`data.Any(u.Orders, (o) => ...)`, `data.All`,
-  `data.Count`, `data.Sum/Min/Max/Average`, `len(u.Orders)`,
+  (`IN`), навигации (`orm.Any(u.Orders, (o) => ...)`, `orm.All`,
+  `orm.Count`, `orm.Sum/Min/Max/Average`, `len(u.Orders)`,
   `o.User.Name`, `o.User == nil`), в `GroupBy` — `g.Key`, `g.Count()`,
   `g.Sum((o) => ...)`; константы и захваченные значения — всегда
   параметры (`?`/`$n`). Перевод лямбды кэшируется по её месту в модели
   контекста. Предикаты комбинируются (`expr.And/Or/AndAll/OrAll/Not`).
   Непереводимое, но видимое по типам (вызов своей функции, метод) —
   ошибка компиляции дерева выражений; зависящее от модели (поле
-  `@ignore`) — ошибка запроса `expression cannot be translated to SQL:
+  `@Ignore`) — ошибка запроса `expression cannot be translated to SQL:
   <почему>`.
 - ✓ **Провайдеры** PostgreSQL и SQLite: кавычки идентификаторов,
   `$n`/`?`, `LIMIT/OFFSET` (`LIMIT -1` в SQLite), `RETURNING`, `ON
@@ -550,15 +560,15 @@ INSERT/UPDATE/DELETE), а всё, что различается, спрашив�
 - ✓ **Миграции.** `zell data migration add AddUsers` (`--project`,
   `--dir`, `--context`) сравнивает модель со снимком
   `migrations/snapshot.json` и пишет `migrations/<время>_AddUsers.zl` —
-  структуру с `@migration("<время>_AddUsers")` и методами `Up/Down(m
-  *data.Migrator)` (`CreateTable` со столбцами и внешними ключами,
+  структуру с `@Migration("<время>_AddUsers")` и методами `Up/Down(m
+  *orm.Migrator)` (`CreateTable` со столбцами и внешними ключами,
   `DropTable`, `RenameTable`, `AddColumn`, `DropColumn`, `RenameColumn`,
   `AlterColumn`, `CreateIndex`, `DropIndex`, `AddForeignKey`,
   `DropForeignKey`, `Sql`, `SqlFor`); `zell data update [цель|0]` применяет
   или откатывает (`Down`) миграции, каждую в транзакции, с учётом в таблице
   `__migrations`; `zell data list`, `zell data script` (SQL для
-  провайдера); `ctx.Migrate()` и `data.Migrations()` во время выполнения
-  (список `@migration`-структур программы составляет компилятор).
+  провайдера); `ctx.Migrate()` и `orm.Migrations()` во время выполнения
+  (список `@Migration`-структур программы составляет компилятор).
 - Нет (пока): MySQL и шаблона провайдера, составных ключей, ленивой
   загрузки, `ThenInclude`, сохранения графов (вставка связанных сущностей и
   строк join-таблиц вместе с владельцем), исправления обратных навигаций,
@@ -833,10 +843,10 @@ using (log.Context.Push("RequestId", reqId)) { ... }   // или через asyn
 
 | Возможность | Кто использует |
 |---|---|
-| Generics с мономорфизацией и ограничениями через интерфейсы | collections, `data.Set<T>`, `json.Parse<T>`, DI |
+| Generics с мономорфизацией и ограничениями через интерфейсы | collections, `orm.Set<T>`, `json.Parse<T>`, DI |
 | Compile-time рефлексия `reflect.Fields<T>()`, `Methods<T>()`, атрибуты как значения | json/xml/yaml/toml, маршруты, ORM, логгер, mapper, mock |
 | Compile-time вычисление константных строк (разбор шаблона лога, маршрута, SQL) | log, data |
-| Лямбда как дерево выражений при параметре типа `data.Expr<func(T) bool>` | ORM-запросы |
+| Лямбда как дерево выражений при параметре типа `orm.Expr<func(T) bool>` | ORM-запросы |
 | Async-контекст (аналог AsyncLocal) в рантайме | log.Context, трассировка, DI scope |
 | Статические таблицы типов и урезание неиспользуемых | рефлексия в рантайме для `json.ParseValue`, OpenAPI |
 | Frame pointers и DWARF по умолчанию, таймер-сэмплирование в рантайме | pprof |
@@ -905,9 +915,9 @@ TLS, WebSocket, роутер по пути и методу без атрибут
    `example-web-service` переходит на `import github.com/zell-lang/web`.
    `data` переписан на деревья выражений внутри основного репозитория,
    `sema/orm*.rs` удалены (2026-10-26).
-3. Перенос `data` в `zell-lang/data`; корень `data` снимается с
-   зарезервированных корней stdlib (`compiler/src/sema/stdlib.rs`,
-   `STD_ROOTS`).
+3. Перенос `data` в `zell-lang/orm` (сделано 2026-11-28; диалекты — в
+   `sqlite` и `postgres`); корень `data` снят с зарезервированных корней
+   stdlib (`STD_ROOTS`).
 4. `log`/`diag`, `redis`/`kafka`/`s3` переносятся следом тем же путём.
 
 Открытые вопросы: держать ли `data` в одном репозитории с `web`; объединять

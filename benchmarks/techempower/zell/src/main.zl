@@ -5,7 +5,7 @@ import encoding
 import io
 import net
 
-// TechEmpower Framework Benchmarks scenarios on net.http + database.postgres:
+// TechEmpower Framework Benchmarks scenarios on net.http + the postgres package:
 // /plaintext, /json, /db, /queries?queries=N, /fortunes, /updates?queries=N,
 // /cached-queries?count=N (from all of world, loaded at start).
 // The same service is written in Go (../go) and C# (../dotnet).

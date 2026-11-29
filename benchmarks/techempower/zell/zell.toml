@@ -1,0 +1,8 @@
+[package]
+name = "te-zell"
+version = "0.1.0"
+namespace = "bench"
+entry = "src/main.zl"
+
+[dependencies]
+postgres = { git = "github.com/zell-lang/postgres", branch = "main" }

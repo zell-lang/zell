@@ -105,7 +105,7 @@ LANGUAGE_FEEDBACK 33, 53, 66, 67; spec in DESIGN.md "Статическая
   the equal case.
 - `f.Set(p *T, v)`: a direct store with the field's static type.
 - Attributes: an omitted argument is the default or the zero value;
-  builtin `@required` makes a field mandatory.
+  builtin `@Required` makes a field mandatory.
 - Proof: `compiler/tests/reflection.rs`
   `field_conditions_fold_without_run_time_lookups` (the instance reads no
   `FieldInfo`/`TypeInfo` and makes no attribute lookup);
@@ -238,8 +238,8 @@ The ORM is library code (`stdlib_src/data_model.zl`, `data_sql.zl`);
 
 Still open: inference of `T` from a lambda alone (`Where(u => ...)` on a
 generic free function), compile-time checks that depend on the model
-(a lambda reading an `@ignore` field fails when the query runs), and
-static relation checks (`data.Open` reports a missing foreign key).
+(a lambda reading an `@Ignore` field fails when the query runs), and
+static relation checks (`orm.Open` reports a missing foreign key).
 
 ## 5. Order and sizing
 

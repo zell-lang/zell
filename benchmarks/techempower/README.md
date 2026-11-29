@@ -14,7 +14,7 @@ One service written five times, with the scenarios of the
 | `/updates?queries=N` | N reads, then N single-row updates |
 | `/cached-queries?count=N` | N random rows from an in-memory copy of `world` loaded at start |
 
-- `zell/main.zl`: `net.http` + `database.postgres` (`database.sql` pool)
+- `zell/` (a package, `src/main.zl`): `net.http` + github.com/zell-lang/postgres (`database.sql` pool)
 - `go/main.go`: `net/http` + pgx (`pgxpool`)
 - `dotnet/Program.cs`: ASP.NET Core minimal APIs + Npgsql
 - `rust/actix`: actix-web 4, and `rust/axum`: axum 0.8 (Tokio + hyper); both
@@ -33,7 +33,7 @@ PostgreSQL with the TechEmpower database: user `benchmarkdbuser` /
 messages; `synchronous_commit = off`, `max_connections = 1000`.
 
 ```sh
-zell build --release benchmarks/techempower/zell/main.zl -o /root/te-zell
+zell build --release benchmarks/techempower/zell -o /root/te-zell   # a package over github.com/zell-lang/postgres
 (cd benchmarks/techempower/go && go build -o /root/te-go .)
 (cd benchmarks/techempower/dotnet && dotnet publish -c Release -o /root/te-dotnet-out)
 (cd benchmarks/techempower/rust && cargo build --release &&

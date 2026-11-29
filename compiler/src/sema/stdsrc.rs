@@ -99,25 +99,11 @@ pub(crate) const MODULES: &[(&str, &str, &str)] = &[
     ("crypto.kdf", "kdf.zl", include_str!("stdlib_src/kdf.zl")),
     ("crypto.password", "password.zl", include_str!("stdlib_src/password.zl")),
     ("crypto.rsa", "rsa.zl", include_str!("stdlib_src/rsa.zl")),
-    ("database.postgres", "postgres.zl", include_str!("stdlib_src/postgres.zl")),
-    ("database.postgres", "postgres_types.zl", include_str!("stdlib_src/postgres_types.zl")),
     ("net.mail", "mail.zl", include_str!("stdlib_src/mail.zl")),
     ("compress.brotli", "brotli.zl", include_str!("stdlib_src/brotli.zl")),
     // <<< tier 3 stdlib
     ("encoding.json", "json_schema.zl", include_str!("stdlib_src/json_schema.zl")),
     // >>> data (docs/FRAMEWORK.md section 3)
-    ("data", "data.zl", include_str!("stdlib_src/data.zl")),
-    ("data", "data_query.zl", include_str!("stdlib_src/data_query.zl")),
-    ("data", "data_save.zl", include_str!("stdlib_src/data_save.zl")),
-    ("data", "data_migrate.zl", include_str!("stdlib_src/data_migrate.zl")),
-    ("data", "data_model.zl", include_str!("stdlib_src/data_model.zl")),
-    ("data", "data_sql.zl", include_str!("stdlib_src/data_sql.zl")),
-    ("data", "data_sub.zl", include_str!("stdlib_src/data_sub.zl")),
-    ("data", "data_set.zl", include_str!("stdlib_src/data_set.zl")),
-    ("data", "data_window.zl", include_str!("stdlib_src/data_window.zl")),
-    ("data", "data_dialect.zl", include_str!("stdlib_src/data_dialect.zl")),
-    ("data", "data_sqlite.zl", include_str!("stdlib_src/data_sqlite.zl")),
-    ("data", "data_postgres.zl", include_str!("stdlib_src/data_postgres.zl")),
     // <<< data
     // tier 0/1 stdlib (docs/STDLIB.md)
     ("slices", "slices.zl", include_str!("stdlib_src/slices.zl")),
