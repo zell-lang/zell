@@ -15,13 +15,18 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
   statuses as errors (`grpc.NotFound` & co, `CodeOf`, `errors.As`),
   `CallOptions{TimeoutMS, Metadata}` with `Grpc-Timeout` driving the
   `net.http` deadline, `grpc.health.v1.Health/Check` on every server;
-  **server streaming** (`Server.Stream<Q, R>` with `Stream.Send`,
-  `Client.OpenStream` + `ClientStream.Recv` with incremental frames and
-  the status in the final trailers). Tests 6/6 and **grpcurl interop
-  4/4** (`scripts/interop.sh`, `interop/echo.proto`: Say, a three-message
-  stream, NOT_FOUND, UNIMPLEMENTED). Local commits `42c1e46`, `adcb870`;
-  client streaming and bidi are next; the GitHub repo and the `v1.0.0`
-  tag are to be made by hand.
+  **server and client streaming** (`Server.Stream` with `Stream.Send`,
+  `Client.OpenStream` + `ClientStream.Recv`; `Server.StreamIn` with
+  `RecvStream.Recv` — incremental through `Request.Reader` under
+  `StreamBodies`, buffered otherwise — and `Client.OpenSend` +
+  `Send` + `CloseAndRecv`; a streamed body is now read by unary and
+  server-streaming calls too, which used to see an empty `Body` under
+  `StreamBodies`). Tests 7/7 and **grpcurl interop 5/5**
+  (`scripts/interop.sh`, `interop/echo.proto`: Say, a three-message
+  stream, a client-streaming Sum, NOT_FOUND, UNIMPLEMENTED). Local
+  commits `42c1e46`, `adcb870`, `b88bded`; bidi is next (needs streaming
+  request bodies in the `net.http` client); the GitHub repo is at
+  `v1.0.0` and the newer commits are to be pushed by hand.
 - **`protobuf` package** (own repository `zell-lang/protobuf`, step 2 of
   `grpcpla.md`; the user's decision: a package, so it updates apart from
   the stdlib): `@Proto(n, type, always)` field tags, `Encode<T>`/
