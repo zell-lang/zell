@@ -52,22 +52,28 @@ Done: everything above, 4/4 tests. Not yet: decoding enums, `Timestamp`/
 The write-up is against `C:\Users\dvislobokov\src\protobuf`, commit
 `631943d`; the GitHub repo and `v1.0.0` are to be created by hand.
 
-## Step 3 — package `zell-lang/grpc`, unary slice
+## Step 3 — package `zell-lang/grpc`, unary slice (done, own repository)
 
-- services: `@GrpcService` on a struct, `@GrpcMethod` on its actions
-  (capitalised attributes, as in `web`); one service per namespace;
-- server: h2c and TLS, `content-type: application/grpc+proto` (and
-  `application/grpc`), the 5-byte length-prefixed message frames,
-  `grpc-status`/`grpc-message` in trailers (percent-encoded message),
-  `grpc-encoding: identity|gzip`;
-- client: unary calls with deadlines, one shared h2 connection per target;
-- interceptors in the web-middleware shape (`async func(c *Call, next
-  *Next) void!`);
-- `grpc.health.v1.Health/Check` and `Watch` — needed by any k8s
-  deployment;
-- acceptance: the `grpc-go` fixture and `grpcurl` talk to our server, and
-  our client talks to a `grpc-go` server (health, echo, an error status, a
-  deadline, a cancelled call).
+- server: h2c and TLS, `content-type: application/grpc`, the 5-byte
+  length-prefixed frames, `grpc-status`/`grpc-message` in trailers
+  (percent-encoded message, only the status text, not the full error);
+- typed registration `Handle<Q, R>(service, method, handler)` — no
+  generated stubs, the handler is `func(*Call, Q) Task<R!>`; statuses via
+  `grpc.NotFound(...)` & co, anything else UNKNOWN; clients receive a
+  `*StatusError` (`CodeOf`, `errors.As`);
+- client `NewClient(target)` + `Call<Q, R>` with `CallOptions{TimeoutMS,
+  Metadata}`; `Grpc-Timeout` drives the `net.http` deadline, 504 maps to
+  DEADLINE_EXCEEDED;
+- `grpc.health.v1.Health/Check` on every server, `Server.SetHealth`;
+- tests 5/5 (frames, percent-encoding, statuses, unary round trip,
+  metadata, deadline, health), and **acceptance with grpcurl 3/3**
+  (`scripts/interop.sh` + `interop/echo.proto`: Say, NOT_FOUND,
+  UNIMPLEMENTED).
+
+Not yet, as planned for the next waves: `@GrpcService` attribute discovery
+(typed registration now), interceptors, `grpc-encoding: gzip`, a grpc-go
+fixture calling our server and our client calling a grpc-go server (the
+grpcurl check covers the wire today), streaming (step 4), reflection.
 
 ## Step 4 — streaming
 

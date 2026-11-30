@@ -7,6 +7,17 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
 
 ### Done
 
+- **`grpc` package** (own repository `zell-lang/grpc`, step 3 of
+  `grpcpla.md`): unary calls over HTTP/2 (h2c and TLS) — typed
+  `Handle<Q, R>(service, method, handler)` on the server and
+  `NewClient`/`Call<Q, R>` on the client, 5-byte protobuf frames,
+  `grpc-status`/`grpc-message` in trailers (percent-encoded text only),
+  statuses as errors (`grpc.NotFound` & co, `CodeOf`, `errors.As`),
+  `CallOptions{TimeoutMS, Metadata}` with `Grpc-Timeout` driving the
+  `net.http` deadline, `grpc.health.v1.Health/Check` on every server.
+  Tests 5/5 and **grpcurl interop 3/3** (`scripts/interop.sh`,
+  `interop/echo.proto`: Say, NOT_FOUND, UNIMPLEMENTED). Local commit
+  `42c1e46`; the GitHub repo and the `v1.0.0` tag are to be made by hand.
 - **`protobuf` package** (own repository `zell-lang/protobuf`, step 2 of
   `grpcpla.md`; the user's decision: a package, so it updates apart from
   the stdlib): `@Proto(n, type, always)` field tags, `Encode<T>`/
