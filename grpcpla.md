@@ -121,22 +121,20 @@ has grpcurl (grpc-go underneath) call our server, `scripts/interop-go.sh`
 has our client call a grpc-go server (`interop/go`, a hand-coded codec — no
 protoc here) — all four shapes in each direction.
 
-## Step 5 — code generation (v1 done, the CLI subcommand left)
+## Step 5 — code generation (done)
 
-`zell grpc` from `.proto` files, in the shape of `zell data`:
-
-Done: **`grpc-gen`** in the grpc repository, itself Zell: a proto3 reader
-(package, messages with scalar/repeated/map/message fields, enums with
-sequential values, services with unary and the three streaming shapes;
-comments and `[options]` skipped) and an emitter — structs with
-`@protobuf.Proto` tags, a client struct per service, a `Register`
-function. `scripts/check-gen.sh` generates the stubs of
-`interop/echo.proto` into `generator/check` and type-checks them against
-the package (the output is proven to compile); golden tests cover the
-output and the diagnostics.
-Not done: the `zell grpc` subcommand in the compiler that wraps it
-(`zell data`-style), import resolution, oneof, nested declarations,
-non-sequential enum values, proto2.
+Done: **`zell grpc <file.proto>... [-o dir] [-I dir]... [--namespace
+ns]`** in the compiler (`compiler/src/grpcli.rs`), in the `zell data`
+style: a proto3 reader and an emitter — structs with `@protobuf.Proto`
+tags, enums, a client struct per service and a `Register` function.
+Imports are resolved against the importing file's directory and the `-I`
+paths; a type from another package is written as `pkg.Type` with an
+`import` line, and files are written for the positional inputs (protoc
+semantics). The Zell **`grpc-gen`** in the grpc repository stays as the
+reference implementation (its `scripts/check-gen.sh` proves the stubs
+compile against the package); the compiler port mirrors its golden tests,
+since the compiler cannot run a package tool.
+Not done: oneof, nested declarations, non-sequential enum values, proto2.
 
 ## Out of scope for now
 

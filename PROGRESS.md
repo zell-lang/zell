@@ -15,8 +15,12 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
   `scripts/check-gen.sh` generates the stubs of `interop/echo.proto` and
   type-checks them against the package ("generated stubs compile"); tests
   2/2 (golden output and the diagnostics of what is unsupported). Local
-  commit `d475d9f`. Not yet: the `zell grpc` CLI subcommand, imports,
-  oneof, proto2. Gotcha: a package's sources must live under `src/` (the
+  commit `d475d9f`. **`zell grpc`** in the compiler followed (`16f564d`):
+  the same generator natively with import resolution (`-I` paths,
+  `pkg.Type` qualification, protoc-style outputs for the positional
+  inputs); grpc-gen stays the reference both mirror in golden tests. Not
+  yet: oneof, nested declarations, non-sequential enums, proto2. Gotcha:
+  a package's sources must live under `src/` (the
   package manager compiles `src/**/*.zl`; files next to the entry are not
   picked up by a build).
 - **Streamed request bodies in the `net.http` client** (gRPC step 4
