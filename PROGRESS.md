@@ -7,6 +7,18 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
 
 ### Done
 
+- **`grpc-gen`** (in the grpc repository, step 5 of `grpcpla.md`): a
+  proto3 reader and Zell emitter written in Zell — messages (scalars,
+  repeated, maps, message fields), enums with sequential values, services
+  with unary and the three streaming shapes → structs with
+  `@protobuf.Proto`, a client per service and a `Register` function;
+  `scripts/check-gen.sh` generates the stubs of `interop/echo.proto` and
+  type-checks them against the package ("generated stubs compile"); tests
+  2/2 (golden output and the diagnostics of what is unsupported). Local
+  commit `d475d9f`. Not yet: the `zell grpc` CLI subcommand, imports,
+  oneof, proto2. Gotcha: a package's sources must live under `src/` (the
+  package manager compiles `src/**/*.zl`; files next to the entry are not
+  picked up by a build).
 - **Streamed request bodies in the `net.http` client** (gRPC step 4
   groundwork): `ClientRequest.BodyStream(io.AsyncReader)` — on HTTP/2 the
   chunks leave as DATA frames as they are produced (`h2pumpBody`), the
