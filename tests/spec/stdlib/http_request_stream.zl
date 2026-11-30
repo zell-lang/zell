@@ -1,0 +1,96 @@
+// test: a streamed request body on the HTTP/2 client (ClientRequest.BodyStream): DATA frames leave as chunks are produced while the response is read (a bidi exchange), the server reads the body incrementally (Server.StreamBodies), and HTTP/1.1 refuses a streamed body
+// status: passing
+// run-flags: --leak-check
+namespace spec.stdlib.http_request_stream
+
+import io
+import net
+
+// A request body produced in paced chunks: each Read returns the next part
+// after its delay; an empty slice at the end.
+struct pacedBody {
+    parts  []string
+    delays []int
+    idx    int
+
+    func Read(n int) Task<[]byte!> {
+        if this.idx >= len(this.parts) {
+            return emptyPiece()
+        }
+        var i = this.idx
+        this.idx += 1
+        return pacedRead(this, i)
+    }
+}
+
+async func emptyPiece() []byte! {
+    return []
+}
+
+async func pacedRead(b *pacedBody, i int) []byte! {
+    await task.Delay(b.delays[i])
+    return strings.Bytes(b.parts[i])
+}
+
+async func main() void! {
+    var r = http.NewRouter()
+    r.Post("/echo", async func(req *http.Request, res *http.Response) void! {
+        if req.Reader == nil {
+            res.Text(500, "no streamed body\n")
+            return
+        }
+        for {
+            var piece = try await req.Reader.Read(4096) catch err {
+                return err
+            }
+            if len(piece) == 0 {
+                res.Write("done\n")
+                return
+            }
+            res.Write("got:" + strings.FromBytes(piece) + "\n")
+            await res.Flush()?
+        }
+    })
+    var srv = http.Server{Addr: "127.0.0.1:0", Handler: r, H2C: true, StreamBodies: true}
+    srv.Listen()?
+    var serving = srv.Serve()
+    var t = http.Transport{H2C: true}
+    var c = http.Client{Transport: &t}
+    var body = new pacedBody{parts: ["one", "slow", "two"], delays: [50, 400, 50]}
+    var req = http.NewRequest("POST", srv.URL() + "/echo")
+    req.BodyStream(body)
+    var t0 = time.NowNanos()
+    var res = await c.Stream(req)?
+    println(res.Status, res.Proto)
+    var first = await res.Reader.Read(4096)?
+    // the first echo arrives while the pump still sleeps before part 2:
+    // with a body read whole first this would take the full 500 ms
+    var early = (time.NowNanos() - t0) / 1000000 < 350
+    println("echo1 early:", early, strings.TrimSuffix(strings.FromBytes(first), "\n"))
+    print(await res.Reader.ReadAll()?)
+    await srv.Shutdown()
+    await serving?
+
+    // HTTP/1.1 cannot stream a request body
+    var plain = http.Server{Addr: "127.0.0.1:0", Handler: r}
+    plain.Listen()?
+    var pserving = plain.Serve()
+    var hc = http.Client{}
+    var req2 = http.NewRequest("POST", plain.URL() + "/echo")
+    req2.BodyStream(new pacedBody{parts: ["x"], delays: [0]})
+    try {
+        var _ = await hc.Stream(req2)?
+        println("h1 accepted")
+    } catch err {
+        println("h1 refused:", strings.Contains(err.Message(), "needs HTTP/2"))
+    }
+    await plain.Shutdown()
+    await pserving?
+    // Output:
+    // 200 HTTP/2.0
+    // echo1 early: true got:one
+    // got:slow
+    // got:two
+    // done
+    // h1 refused: true
+}

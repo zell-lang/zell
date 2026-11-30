@@ -17,6 +17,9 @@ struct ClientRequest {
     body    string
     hasBody bool
     timeout int
+    // a streamed body (BodyStream): its chunks travel as DATA frames on
+    // HTTP/2 as they are produced
+    stream io.AsyncReader
 
     // Sets a header (canonical name).
     func Header(name string, value string) *ClientRequest {
@@ -47,6 +50,18 @@ struct ClientRequest {
             default:
                 this.body = ""
         }
+        return this
+    }
+
+    // BodyStream sets the body as a stream: on HTTP/2 its chunks travel as
+    // DATA frames as they are produced, so the response is read while the
+    // request is still being sent (a bidi exchange; the server needs
+    // StreamBodies to read it incrementally). Such a request needs the
+    // h2 transport and is not retried or redirected (a stream cannot be
+    // replayed). Client.Stream reads the response as it arrives.
+    func BodyStream(r io.AsyncReader) *ClientRequest {
+        this.stream = r
+        this.hasBody = true
         return this
     }
 
@@ -241,6 +256,11 @@ async func send(cl Client, req *ClientRequest, stream bool) Response! {
     var target = req.fullURL()
     var body = req.body
     var hasBody = req.hasBody
+    var sbody = req.stream
+    if sbody != nil {
+        // a stream cannot be replayed: no redirects, no retry
+        limit = -1
+    }
     var headers = map[string]string{}
     for k, v in cl.Headers {
         headers[rtCanonical(k)] = v
@@ -280,6 +300,7 @@ async func send(cl Client, req *ClientRequest, stream bool) Response! {
             body,
             hasBody,
             stream || (limit >= 0),
+            sbody,
         ) catch err {
             return errors.Wrap(err, method + " " + u.String())
         }
@@ -441,8 +462,9 @@ struct Transport {
         body string,
         hasBody bool,
         buffered bool,
+        sbody io.AsyncReader,
     ) Task<Response!> {
-        return transportRoundTrip(this, cl, method, u, h, body, hasBody, buffered)
+        return transportRoundTrip(this, cl, method, u, h, body, hasBody, buffered, sbody)
     }
 }
 
@@ -979,6 +1001,7 @@ async func transportRoundTrip(
     body string,
     hasBody bool,
     buffered bool,
+    sbody io.AsyncReader,
 ) Response! {
     if u.Scheme != "http" && u.Scheme != "https" {
         return error("unsupported URL scheme \"" + u.Scheme + "\"")
@@ -993,13 +1016,17 @@ async func transportRoundTrip(
         attempt += 1
         var pc = await getConn(t, cl, u, proxy)?
         if pc.h2 != nil {
-            var res = try await h2RoundTrip(pc.h2, method, u, h, body, hasBody, gz) catch err {
-                if attempt == 1 && pc.reused && h2Retryable(err) {
+            var res = try await h2RoundTrip(pc.h2, method, u, h, body, hasBody, gz, sbody) catch err {
+                if sbody == nil && attempt == 1 && pc.reused && h2Retryable(err) {
                     continue
                 }
                 return err
             }
             return res
+        }
+        if sbody != nil {
+            discardConn(t, pc)
+            return error("http: a streamed request body needs HTTP/2")
         }
         pc.c.setTimeout(cl.Timeout)
         var out = formatRequest(method, u, pc.viaProxy, h, body, hasBody, t, gz, proxy)

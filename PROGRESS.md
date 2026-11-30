@@ -7,6 +7,16 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
 
 ### Done
 
+- **Streamed request bodies in the `net.http` client** (gRPC step 4
+  groundwork): `ClientRequest.BodyStream(io.AsyncReader)` — on HTTP/2 the
+  chunks leave as DATA frames as they are produced (`h2pumpBody`), the
+  HEADERS go without END_STREAM and without a content-length, and the
+  response is read while the request is still going out. Such a request is
+  not retried or redirected (a stream cannot be replayed); HTTP/1.1
+  refuses it with a clear error. `tests/spec/stdlib/http_request_stream.zl`
+  proves interleaving by timing (the first echo arrives while the body
+  pump is still sleeping before the next chunk) and the h1 refusal, leak
+  checked.
 - **`grpc` package** (own repository `zell-lang/grpc`, step 3 of
   `grpcpla.md`): unary calls over HTTP/2 (h2c and TLS) — typed
   `Handle<Q, R>(service, method, handler)` on the server and

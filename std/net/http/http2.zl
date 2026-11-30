@@ -596,6 +596,40 @@ async func h2sendData(h *h2conn, s *h2stream, data []byte, end bool) void! {
     }
 }
 
+// Streams a request body: the chunks of r leave as DATA frames as they
+// arrive, then END_STREAM; a read error resets the stream, so the response
+// reader wakes with it.
+async func h2pumpBody(h *h2conn, s *h2stream, r io.AsyncReader) {
+    for {
+        var chunk []byte = []
+        try {
+            chunk = await r.Read(16384)?
+        } catch err {
+            try await h2write(h, h2rst(s.id, 2)) catch err2 { return }
+            task.rtLock(&h.guard)
+            s.reset = true
+            s.resetCode = 2
+            task.rtUnlock(&h.guard)
+            s.ev.notify()
+            return
+        }
+        if len(chunk) == 0 {
+            break
+        }
+        try {
+            await h2sendData(h, s, chunk, false)?
+        } catch err {
+            // the server answered and does not want the rest (RST NO_ERROR)
+            return
+        }
+    }
+    try {
+        await h2sendData(h, s, [], true)?
+    } catch err {
+        return
+    }
+}
+
 func h2rst(sid int, code int) []byte {
     return frameBytes(3, 0, sid, put32([], code))
 }
@@ -1601,6 +1635,7 @@ async func h2RoundTrip(
     body string,
     hasBody bool,
     gz bool,
+    sbody io.AsyncReader,
 ) Response! {
     task.rtLock(&h.guard)
     if h.closed || h.goaway {
@@ -1630,24 +1665,34 @@ async func h2RoundTrip(
         fs = append(fs, net.http.hpack.HeaderField{Name: "traceparent", Value: traceparent})
     }
     var withBody = hasBody || body != "" || method == "POST" || method == "PUT" || method == "PATCH"
-    if withBody {
+    if withBody && sbody == nil {
         fs = append(fs, net.http.hpack.HeaderField{
             Name: "content-length",
             Value: itoa(len(body)),
         })
     }
     try {
-        await h2openStream(h, s, fs, !withBody)?
-        if withBody {
-            try await h2sendData(h, s, strings.Bytes(body), true) catch err {
-                // RST_STREAM(NO_ERROR): the server answered before the
-                // whole body was sent and needs no more of it (RFC 9113
-                // 8.1); the response is still to be read.
-                task.rtLock(&h.guard)
-                var early = s.reset && s.resetCode == 0
-                task.rtUnlock(&h.guard)
-                if !early {
-                    raise(err)?
+        if sbody != nil {
+            // a streamed body: HEADERS, then DATA frames as the chunks are
+            // produced by the pump task, so the response is read while the
+            // request is still going out
+            await h2openStream(h, s, fs, false)?
+            task.Go(func() Task<void> {
+                return h2pumpBody(h, s, sbody)
+            })
+        } else {
+            await h2openStream(h, s, fs, !withBody)?
+            if withBody {
+                try await h2sendData(h, s, strings.Bytes(body), true) catch err {
+                    // RST_STREAM(NO_ERROR): the server answered before the
+                    // whole body was sent and needs no more of it (RFC 9113
+                    // 8.1); the response is still to be read.
+                    task.rtLock(&h.guard)
+                    var early = s.reset && s.resetCode == 0
+                    task.rtUnlock(&h.guard)
+                    if !early {
+                        raise(err)?
+                    }
                 }
             }
         }

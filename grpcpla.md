@@ -100,8 +100,13 @@ body). **Bidi on the server** — `Server.Bidi<Q, R>` hands the handler a
 streamed body as well (with `StreamBodies` they used to see an empty
 `Request.Body`). Tests 8/8, grpcurl interop 6/6 (client-streaming `Sum`
 and bidi `Chat` included).
-Not done: client-side bidi (needs streaming request bodies in the
-`net.http` client — a stdlib change, the next step), explicit backpressure
+Not done: client-side bidi — the streamed request body exists now
+(`ClientRequest.BodyStream`), but `Client.Stream` still returns after the
+response HEADERS, so a server that waits for the first message before
+replying would stall the caller: it needs a client mode that returns
+right after the request HEADERS and lets the first `Read` wait for the
+response headers (a small `net.http` API extension), then a channel-backed
+pipe and `OpenBidi`/`Send`/`Recv` in this package; explicit backpressure
 bounds (flow control paces the writes, no credit window of our own),
 grpc-go fixture in both directions, reflection, gzip.
 
