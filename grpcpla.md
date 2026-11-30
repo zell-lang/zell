@@ -112,8 +112,10 @@ services and returns `FileDescriptorProto` bytes built from the compiled-in
 calls without a .proto file. Tests 12/12, grpcurl interop 8/8
 (client-streaming `Sum`, bidi `Chat`, reflection list and a call without a
 .proto included).
-Not done: explicit backpressure bounds (flow control paces the writes, no
-credit window of our own). The
+Backpressure is explicit now: client streaming sends through a
+channel-backed pipe of eight chunks (`Send` waits while it is full), and
+server streaming and request reading are paced by the HTTP/2 flow-control
+windows, which block the handler. The
 acceptance of the step holds both ways: `scripts/interop.sh`
 has grpcurl (grpc-go underneath) call our server, `scripts/interop-go.sh`
 has our client call a grpc-go server (`interop/go`, a hand-coded codec — no

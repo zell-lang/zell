@@ -32,7 +32,9 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
   `Client.OpenStream` + `ClientStream.Recv`; `Server.StreamIn` with
   `RecvStream.Recv` — incremental through `Request.Reader` under
   `StreamBodies`, buffered otherwise — and `Client.OpenSend` +
-  `Send` + `CloseAndRecv`; a streamed body is now read by unary and
+  `Send` + `CloseAndRecv` — the client streams through a channel-backed
+  pipe, so `Send` waits while it is full; a streamed body is now read by
+  unary and
   server-streaming calls too, which used to see an empty `Body` under
   `StreamBodies`; **bidi on the server** — `Server.Bidi` with a
   `*RecvStream<Q>` and a `*Stream<R>` together; **bidi on the client** —
@@ -48,10 +50,10 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
   underneath) and our client against a grpc-go server for all four shapes
   (`scripts/interop-go.sh`, `interop/go`, a hand-coded codec — no protoc
   here). Local commits `42c1e46`, `adcb870`, `b88bded`, `4afe46f`,
-  `9580249`, `a2ab01b`, `6d1afd4`, `a323328` (and protobuf `2cf2538`,
-  v1.1.0 — the `Number`/`WireType`/`Always` accessors); steps 3–4 of the
-  plan are complete apart from backpressure bounds; the repositories are
-  to be pushed by hand.
+  `9580249`, `a2ab01b`, `6d1afd4`, `a323328`, `e8dd3b4` (and protobuf
+  `2cf2538`, v1.1.0 — the `Number`/`WireType`/`Always` accessors); steps
+  3–4 of the plan are complete; the repositories are to be pushed by
+  hand.
 - **`protobuf` package** (own repository `zell-lang/protobuf`, step 2 of
   `grpcpla.md`; the user's decision: a package, so it updates apart from
   the stdlib): `@Proto(n, type, always)` field tags, `Encode<T>`/
