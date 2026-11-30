@@ -39,13 +39,16 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
   `Client.OpenBidi` with `Send`/`Recv`/`CloseSend` over a channel-backed
   streamed body and `ReturnEarly`, frame reading shared through
   `frameStream` — an async function cannot take interior pointers, so the
-  frame state lives in its own object). Tests 9/9 and **interop in both
+  frame state lives in its own object; **gzip replies** — `Server.UseGzip()`
+  with compressed frames on the wire, decompressed by the client). Tests
+  11/11 and **interop in both
   directions**: grpcurl 6/6 (`scripts/interop.sh` — grpcurl is grpc-go
   underneath) and our client against a grpc-go server for all four shapes
   (`scripts/interop-go.sh`, `interop/go`, a hand-coded codec — no protoc
   here). Local commits `42c1e46`, `adcb870`, `b88bded`, `4afe46f`,
-  `9580249`, `a2ab01b`; streaming is complete on both sides, steps 3–4 of
-  the plan are done; the GitHub repo is to be pushed by hand.
+  `9580249`, `a2ab01b`, `6d1afd4`; steps 3–4 of the plan are complete
+  apart from backpressure bounds and the reflection service; the GitHub
+  repo is to be pushed by hand.
 - **`protobuf` package** (own repository `zell-lang/protobuf`, step 2 of
   `grpcpla.md`; the user's decision: a package, so it updates apart from
   the stdlib): `@Proto(n, type, always)` field tags, `Encode<T>`/

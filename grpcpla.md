@@ -102,11 +102,14 @@ streamed body as well (with `StreamBodies` they used to see an empty
 `Send`, `Recv` and `CloseSend`: the request body streams through a
 channel-backed pipe (`ClientRequest.BodyStream`) while `ReturnEarly` gives
 the caller both directions before the server has answered; frame reading
-is shared with server-streaming through `frameStream`. Tests 9/9,
+is shared with server-streaming through `frameStream`. **gzip replies** —
+`Server.UseGzip()` compresses messages of a kilobyte and up (frame flag 1,
+`Grpc-Encoding: gzip`) when the caller accepts it, and the client
+advertises gzip and decompresses unary and streamed replies. Tests 11/11,
 grpcurl interop 6/6 (client-streaming `Sum` and bidi `Chat` included).
 Not done: explicit backpressure bounds (flow control paces the writes, no
-credit window of our own), reflection (`grpc.reflection.v1alpha`) and gzip
-responses. The acceptance of the step holds both ways: `scripts/interop.sh`
+credit window of our own) and reflection (`grpc.reflection.v1alpha`). The
+acceptance of the step holds both ways: `scripts/interop.sh`
 has grpcurl (grpc-go underneath) call our server, `scripts/interop-go.sh`
 has our client call a grpc-go server (`interop/go`, a hand-coded codec — no
 protoc here) — all four shapes in each direction.
