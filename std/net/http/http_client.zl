@@ -20,6 +20,8 @@ struct ClientRequest {
     // a streamed body (BodyStream): its chunks travel as DATA frames on
     // HTTP/2 as they are produced
     stream io.AsyncReader
+    // ReturnEarly: Client.Stream returns right after the request headers
+    early bool
 
     // Sets a header (canonical name).
     func Header(name string, value string) *ClientRequest {
@@ -62,6 +64,17 @@ struct ClientRequest {
     func BodyStream(r io.AsyncReader) *ClientRequest {
         this.stream = r
         this.hasBody = true
+        return this
+    }
+
+    // ReturnEarly makes Client.Stream return right after the request
+    // headers are written, without waiting for the response headers: the
+    // first read of res.Reader waits for them. Needed when the server
+    // answers only after the first request message (a bidi exchange with
+    // BodyStream). The status is then not filled in (0); the outcome shows
+    // in the body and the trailers.
+    func ReturnEarly() *ClientRequest {
+        this.early = true
         return this
     }
 
@@ -257,6 +270,8 @@ async func send(cl Client, req *ClientRequest, stream bool) Response! {
     var body = req.body
     var hasBody = req.hasBody
     var sbody = req.stream
+    var early = req.early
+    var streamMode = stream || early
     if sbody != nil {
         // a stream cannot be replayed: no redirects, no retry
         limit = -1
@@ -299,8 +314,9 @@ async func send(cl Client, req *ClientRequest, stream bool) Response! {
             h,
             body,
             hasBody,
-            stream || (limit >= 0),
+            streamMode || (limit >= 0),
             sbody,
+            early,
         ) catch err {
             return errors.Wrap(err, method + " " + u.String())
         }
@@ -318,7 +334,7 @@ async func send(cl Client, req *ClientRequest, stream bool) Response! {
         var loc = res.Headers["Location"]
         var follow = isRedirect(res.Status) && loc != "" && limit >= 0
         if !follow {
-            if !stream && res.Reader != nil {
+            if !streamMode && res.Reader != nil {
                 try {
                     res.Body = await res.Reader.ReadAll()?
                 } catch err {
@@ -463,8 +479,9 @@ struct Transport {
         hasBody bool,
         buffered bool,
         sbody io.AsyncReader,
+        early bool,
     ) Task<Response!> {
-        return transportRoundTrip(this, cl, method, u, h, body, hasBody, buffered, sbody)
+        return transportRoundTrip(this, cl, method, u, h, body, hasBody, buffered, sbody, early)
     }
 }
 
@@ -1002,12 +1019,13 @@ async func transportRoundTrip(
     hasBody bool,
     buffered bool,
     sbody io.AsyncReader,
+    early bool,
 ) Response! {
     if u.Scheme != "http" && u.Scheme != "https" {
         return error("unsupported URL scheme \"" + u.Scheme + "\"")
     }
     var proxy = proxyFor(t, u)
-    var gz = !t.DisableCompression &&
+    var gz = !early && !t.DisableCompression &&
         h["Accept-Encoding"] == "" &&
         h["Range"] == "" &&
         method != "HEAD"
@@ -1016,7 +1034,7 @@ async func transportRoundTrip(
         attempt += 1
         var pc = await getConn(t, cl, u, proxy)?
         if pc.h2 != nil {
-            var res = try await h2RoundTrip(pc.h2, method, u, h, body, hasBody, gz, sbody) catch err {
+            var res = try await h2RoundTrip(pc.h2, method, u, h, body, hasBody, gz, sbody, early) catch err {
                 if sbody == nil && attempt == 1 && pc.reused && h2Retryable(err) {
                     continue
                 }

@@ -51,6 +51,17 @@ async func main() void! {
             await res.Flush()?
         }
     })
+    r.Post("/wait-eof", async func(req *http.Request, res *http.Response) void! {
+        for {
+            var piece = try await req.Reader.Read(4096) catch err {
+                return err
+            }
+            if len(piece) == 0 {
+                res.Text(200, "after-eof\n")
+                return
+            }
+        }
+    })
     var srv = http.Server{Addr: "127.0.0.1:0", Handler: r, H2C: true, StreamBodies: true}
     srv.Listen()?
     var serving = srv.Serve()
@@ -68,6 +79,16 @@ async func main() void! {
     var early = (time.NowNanos() - t0) / 1000000 < 350
     println("echo1 early:", early, strings.TrimSuffix(strings.FromBytes(first), "\n"))
     print(await res.Reader.ReadAll()?)
+
+    // ReturnEarly: Stream comes back before the server has answered at all
+    var req3 = http.NewRequest("POST", srv.URL() + "/wait-eof")
+    req3.BodyStream(new pacedBody{parts: ["x", "y"], delays: [50, 400]})
+    req3.ReturnEarly()
+    var t1 = time.NowNanos()
+    var res3 = await c.Stream(req3)?
+    println("early return:", (time.NowNanos() - t1) / 1000000 < 300)
+    print(await res3.Reader.ReadAll()?)
+
     await srv.Shutdown()
     await serving?
 
@@ -92,5 +113,7 @@ async func main() void! {
     // got:slow
     // got:two
     // done
+    // early return: true
+    // after-eof
     // h1 refused: true
 }

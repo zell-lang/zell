@@ -1636,6 +1636,7 @@ async func h2RoundTrip(
     hasBody bool,
     gz bool,
     sbody io.AsyncReader,
+    early bool,
 ) Response! {
     task.rtLock(&h.guard)
     if h.closed || h.goaway {
@@ -1694,6 +1695,19 @@ async func h2RoundTrip(
                         raise(err)?
                     }
                 }
+            }
+        }
+        if early {
+            // the caller wants both directions live: the first read of the
+            // body waits for the response headers
+            var trailers = map[string]string{}
+            var br = new BodyReader{h2: s, mode: 0, trail: trailers}
+            return Response{
+                Status: 0,
+                Headers: map[string]string{},
+                Trailers: trailers,
+                Proto: "HTTP/2.0",
+                Reader: br,
             }
         }
         await h2await(h, s, func() bool {
