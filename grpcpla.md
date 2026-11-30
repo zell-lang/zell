@@ -75,7 +75,7 @@ Not yet, as planned for the next waves: `@GrpcService` attribute discovery
 fixture calling our server and our client calling a grpc-go server (the
 grpcurl check covers the wire today), streaming (step 4), reflection.
 
-## Step 4 — streaming (server and client streaming done)
+## Step 4 — streaming (all three shapes on the server)
 
 server-streaming, then client-streaming, then bidi:
 - flow control and backpressure on the sender;
@@ -94,14 +94,16 @@ message lands in the final trailers. **Client streaming** —
 `Request.Reader` when the server runs with `StreamBodies`, from the
 buffered body otherwise), `Client.OpenSend` + `Send` + `CloseAndRecv`
 (the client buffers its messages: the `net.http` client sends a whole
-body). Unary and server-streaming now read a streamed body as well (with
-`StreamBodies` they used to see an empty `Request.Body`). Tests 7/7,
-grpcurl interop 5/5 (a client-streaming `Sum` included).
-Not done: bidi (needs streaming request bodies in the `net.http` client
-for real interleaving; grpcurl-side bidi against our server is possible
-now that `StreamIn` reads incrementally), explicit backpressure bounds
-(flow control paces the writes, no credit window of our own), grpc-go
-fixture in both directions, reflection, gzip.
+body). **Bidi on the server** — `Server.Bidi<Q, R>` hands the handler a
+`*RecvStream<Q>` and a `*Stream<R>`, so requests and replies interleave
+(grpcurl's `Chat` echo proves it). Unary and server-streaming now read a
+streamed body as well (with `StreamBodies` they used to see an empty
+`Request.Body`). Tests 8/8, grpcurl interop 6/6 (client-streaming `Sum`
+and bidi `Chat` included).
+Not done: client-side bidi (needs streaming request bodies in the
+`net.http` client — a stdlib change, the next step), explicit backpressure
+bounds (flow control paces the writes, no credit window of our own),
+grpc-go fixture in both directions, reflection, gzip.
 
 ## Step 5 — code generation
 
