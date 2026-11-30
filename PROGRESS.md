@@ -40,15 +40,18 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
   streamed body and `ReturnEarly`, frame reading shared through
   `frameStream` — an async function cannot take interior pointers, so the
   frame state lives in its own object; **gzip replies** — `Server.UseGzip()`
-  with compressed frames on the wire, decompressed by the client). Tests
-  11/11 and **interop in both
-  directions**: grpcurl 6/6 (`scripts/interop.sh` — grpcurl is grpc-go
+  with compressed frames on the wire, decompressed by the client; **server
+  reflection** — descriptors from the `@Proto` metadata, grpcurl without a
+  .proto). Tests 12/12 and **interop in both
+  directions**: grpcurl 8/8 with reflection, a call without a .proto
+  included (`scripts/interop.sh` — grpcurl is grpc-go
   underneath) and our client against a grpc-go server for all four shapes
   (`scripts/interop-go.sh`, `interop/go`, a hand-coded codec — no protoc
   here). Local commits `42c1e46`, `adcb870`, `b88bded`, `4afe46f`,
-  `9580249`, `a2ab01b`, `6d1afd4`; steps 3–4 of the plan are complete
-  apart from backpressure bounds and the reflection service; the GitHub
-  repo is to be pushed by hand.
+  `9580249`, `a2ab01b`, `6d1afd4`, `a323328` (and protobuf `2cf2538`,
+  v1.1.0 — the `Number`/`WireType`/`Always` accessors); steps 3–4 of the
+  plan are complete apart from backpressure bounds; the repositories are
+  to be pushed by hand.
 - **`protobuf` package** (own repository `zell-lang/protobuf`, step 2 of
   `grpcpla.md`; the user's decision: a package, so it updates apart from
   the stdlib): `@Proto(n, type, always)` field tags, `Encode<T>`/
@@ -57,8 +60,9 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
   accepted on decode), `map[K: Comparable]V`, enums on encode, unknown
   fields skipped, proto3 zero omission. Golden tests from the wire spec
   (4/4). Not yet: enum decode, `Timestamp`/`Duration`, `oneof`.
-  Local commit `631943d`; the GitHub repo and the `v1.0.0` tag are to be
-  made by hand.
+  Local commits `631943d`, `2cf2538` (the accessors of `@Proto`, tag
+  `v1.1.0`, needed by the gRPC reflection); `v1.0.0` is on GitHub,
+  `v1.1.0` is to be pushed.
 - **Request deadlines and cancellation in `net.http`** (step 1 of
   `grpcpla.md`): `Grpc-Timeout` sets `Request.Deadline` on HTTP/1.1 and
   HTTP/2; the handler runs in a cancellable scope, the deadline races it

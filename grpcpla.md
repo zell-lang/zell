@@ -105,10 +105,15 @@ the caller both directions before the server has answered; frame reading
 is shared with server-streaming through `frameStream`. **gzip replies** —
 `Server.UseGzip()` compresses messages of a kilobyte and up (frame flag 1,
 `Grpc-Encoding: gzip`) when the caller accepts it, and the client
-advertises gzip and decompresses unary and streamed replies. Tests 11/11,
-grpcurl interop 6/6 (client-streaming `Sum` and bidi `Chat` included).
+advertises gzip and decompresses unary and streamed replies.
+**Reflection** — `grpc.reflection.v1alpha.ServerReflection` lists the
+services and returns `FileDescriptorProto` bytes built from the compiled-in
+`@Proto` metadata (json_name included), so grpcurl lists, describes and
+calls without a .proto file. Tests 12/12, grpcurl interop 8/8
+(client-streaming `Sum`, bidi `Chat`, reflection list and a call without a
+.proto included).
 Not done: explicit backpressure bounds (flow control paces the writes, no
-credit window of our own) and reflection (`grpc.reflection.v1alpha`). The
+credit window of our own). The
 acceptance of the step holds both ways: `scripts/interop.sh`
 has grpcurl (grpc-go underneath) call our server, `scripts/interop-go.sh`
 has our client call a grpc-go server (`interop/go`, a hand-coded codec — no
