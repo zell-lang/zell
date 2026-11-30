@@ -56,6 +56,9 @@ commands:
   data migration add <Name> | update [target] | script | list
                                  data migrations: diff the model against
                                  migrations/snapshot.json, apply, print SQL (zell data help)
+  grpc <file.proto>... [-o dir] [-I dir]... [--namespace ns]
+                                 Zell source from .proto files: messages, enums,
+                                 clients, registration (zell grpc help)
   parse <file.zl>                print the AST
   fmt [paths] [--check] [--diff] [--stdin]
                                  format .zl files in place (canonical style)
@@ -98,7 +101,7 @@ fn main() {
     }
     let rest = &args[2..];
     // `zell <command> --help` (commands with their own help handle it).
-    if matches!(rest.first().map(String::as_str), Some("-h" | "--help")) && !matches!(args[1].as_str(), "doc" | "fmt" | "data") {
+    if matches!(rest.first().map(String::as_str), Some("-h" | "--help")) && !matches!(args[1].as_str(), "doc" | "fmt" | "data" | "grpc") {
         match command_usage(&args[1]) {
             Some(u) => {
                 println!("{u}");
@@ -149,6 +152,10 @@ fn main() {
         "doctor" => print(zell::toolchain::doctor(rest)),
         "fmt" => exit(zell::fmt::cli::run(rest)),
         "data" => match zell::datacli::run(rest) {
+            Ok(code) => exit(code),
+            Err(e) => fail(&e),
+        },
+        "grpc" => match zell::grpcli::run(rest) {
             Ok(code) => exit(code),
             Err(e) => fail(&e),
         },
