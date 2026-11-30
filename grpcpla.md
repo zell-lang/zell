@@ -75,7 +75,7 @@ Not yet, as planned for the next waves: `@GrpcService` attribute discovery
 fixture calling our server and our client calling a grpc-go server (the
 grpcurl check covers the wire today), streaming (step 4), reflection.
 
-## Step 4 — streaming (all three shapes on the server)
+## Step 4 — streaming (all three shapes, both sides, done)
 
 server-streaming, then client-streaming, then bidi:
 - flow control and backpressure on the sender;
@@ -98,17 +98,15 @@ body). **Bidi on the server** — `Server.Bidi<Q, R>` hands the handler a
 `*RecvStream<Q>` and a `*Stream<R>`, so requests and replies interleave
 (grpcurl's `Chat` echo proves it). Unary and server-streaming now read a
 streamed body as well (with `StreamBodies` they used to see an empty
-`Request.Body`). Tests 8/8, grpcurl interop 6/6 (client-streaming `Sum`
-and bidi `Chat` included).
-Not done: client-side bidi — the streamed request body exists now
-(`ClientRequest.BodyStream`), but `Client.Stream` still returns after the
-response HEADERS, so a server that waits for the first message before
-replying would stall the caller: it needs a client mode that returns
-right after the request HEADERS and lets the first `Read` wait for the
-response headers (a small `net.http` API extension), then a channel-backed
-pipe and `OpenBidi`/`Send`/`Recv` in this package; explicit backpressure
-bounds (flow control paces the writes, no credit window of our own),
-grpc-go fixture in both directions, reflection, gzip.
+`Request.Body`). **Bidi on the client** — `Client.OpenBidi<Q, R>` with
+`Send`, `Recv` and `CloseSend`: the request body streams through a
+channel-backed pipe (`ClientRequest.BodyStream`) while `ReturnEarly` gives
+the caller both directions before the server has answered; frame reading
+is shared with server-streaming through `frameStream`. Tests 9/9,
+grpcurl interop 6/6 (client-streaming `Sum` and bidi `Chat` included).
+Not done: explicit backpressure bounds (flow control paces the writes, no
+credit window of our own), a grpc-go fixture in both directions (grpcurl
+covers the wire today), reflection, gzip.
 
 ## Step 5 — code generation
 

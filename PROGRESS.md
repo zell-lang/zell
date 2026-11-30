@@ -16,7 +16,10 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
   refuses it with a clear error. `tests/spec/stdlib/http_request_stream.zl`
   proves interleaving by timing (the first echo arrives while the body
   pump is still sleeping before the next chunk) and the h1 refusal, leak
-  checked.
+  checked. `ClientRequest.ReturnEarly()` (`3e20602`) returns from
+  `Client.Stream` before the response headers — the first read waits for
+  them — and the spec test adds a server that answers only at the end of
+  the request body.
 - **`grpc` package** (own repository `zell-lang/grpc`, step 3 of
   `grpcpla.md`): unary calls over HTTP/2 (h2c and TLS) — typed
   `Handle<Q, R>(service, method, handler)` on the server and
@@ -32,12 +35,16 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
   `Send` + `CloseAndRecv`; a streamed body is now read by unary and
   server-streaming calls too, which used to see an empty `Body` under
   `StreamBodies`; **bidi on the server** — `Server.Bidi` with a
-  `*RecvStream<Q>` and a `*Stream<R>` together). Tests 8/8 and **grpcurl
-  interop 6/6** (`scripts/interop.sh`, `interop/echo.proto`: Say, a
-  three-message stream, a client-streaming Sum, a bidi Chat, NOT_FOUND,
-  UNIMPLEMENTED). Local commits `42c1e46`, `adcb870`, `b88bded`,
-  `4afe46f`; client-side bidi is next (needs streaming request bodies in
-  the `net.http` client); the GitHub repo is to be pushed by hand.
+  `*RecvStream<Q>` and a `*Stream<R>` together; **bidi on the client** —
+  `Client.OpenBidi` with `Send`/`Recv`/`CloseSend` over a channel-backed
+  streamed body and `ReturnEarly`, frame reading shared through
+  `frameStream` — an async function cannot take interior pointers, so the
+  frame state lives in its own object). Tests 9/9 and **grpcurl interop
+  6/6** (`scripts/interop.sh`, `interop/echo.proto`: Say, a three-message
+  stream, a client-streaming Sum, a bidi Chat, NOT_FOUND, UNIMPLEMENTED).
+  Local commits `42c1e46`, `adcb870`, `b88bded`, `4afe46f`, `9580249`;
+  streaming is complete on both sides; the GitHub repo is to be pushed by
+  hand.
 - **`protobuf` package** (own repository `zell-lang/protobuf`, step 2 of
   `grpcpla.md`; the user's decision: a package, so it updates apart from
   the stdlib): `@Proto(n, type, always)` field tags, `Encode<T>`/
