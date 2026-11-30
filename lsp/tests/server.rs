@@ -129,6 +129,22 @@ impl Client {
             .map(|p| p.diagnostics)
             .expect("no diagnostics published for the file")
     }
+    /// Diagnostics most recently published for `uri`, if any were: a
+    /// read-only dependency file gets none at all.
+    fn published(&mut self, uri: &Url) -> Option<Vec<Diagnostic>> {
+        self.request::<request::DocumentSymbolRequest>(DocumentSymbolParams {
+            text_document: TextDocumentIdentifier { uri: uri.clone() },
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        });
+        self.notes
+            .iter()
+            .rev()
+            .filter(|n| n.method == notification::PublishDiagnostics::METHOD)
+            .map(|n| serde_json::from_value::<PublishDiagnosticsParams>(n.params.clone()).unwrap())
+            .find(|p| &p.uri == uri)
+            .map(|p| p.diagnostics)
+    }
 }
 
 impl Drop for Client {
@@ -1186,3 +1202,34 @@ mod inline;
 
 #[path = "server/signature.rs"]
 mod signature;
+
+/// A dependency source in `.zell/deps` is read-only and analysed once:
+/// opening it must not report its declarations as duplicates.
+#[test]
+fn dependency_sources_have_no_diagnostics() {
+    static N: AtomicUsize = AtomicUsize::new(0);
+    let dir = std::env::temp_dir().join(format!("zell-lsp-deps-{}-{}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+    let _ = std::fs::remove_dir_all(&dir);
+    let dep = dir.join(".zell/deps/example.com/dep@v1.0.0");
+    std::fs::create_dir_all(dep.join("src")).unwrap();
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    std::fs::write(dir.join("zell.toml"), "[package]\nname = \"app\"\nversion = \"0.1.0\"\nnamespace = \"app\"\nentry = \"src/main.zl\"\n\n[dependencies]\ndep = { git = \"example.com/dep\", version = \"^1.0\" }\n").unwrap();
+    std::fs::write(dir.join("zell.lock"), "packages:\n- checksum: h1:AAAA\n  dependencies:\n  - dep\n  module: example.com/dep\n  name: dep\n  source: module\n  version: v1.0.0\n- checksum: sha256:AAAA\n  dependencies:\n  - dep\n  name: app\n  source: path:.\n  version: 0.1.0\nversion: 1\n").unwrap();
+    std::fs::write(dep.join("zell.toml"), "[package]\nname = \"dep\"\nversion = \"1.0.0\"\nnamespace = \"dep\"\nentry = \"src/dep.zl\"\n").unwrap();
+    let dep_text = "namespace dep\n\nstruct T {\n    X int\n}\n\nfunc Make(x int) T {\n    return T{X: x}\n}\n";
+    let main_text = "namespace app\n\nimport dep\n\nfunc main() {\n    var t = dep.Make(1)\n    var _ = t.X\n}\n";
+    std::fs::write(dep.join("src/dep.zl"), dep_text).unwrap();
+    std::fs::write(dir.join("src/main.zl"), main_text).unwrap();
+    let dep_uri = Url::from_file_path(dep.join("src/dep.zl")).unwrap();
+    let main_uri = Url::from_file_path(dir.join("src/main.zl")).unwrap();
+    let mut c = Client::start(&dir);
+    // Like an editor that jumps into a dependency: only that file is opened.
+    c.open(&dep_uri, dep_text);
+    // A dependency is a read-only library: nothing is published for it, and
+    // in particular its declarations are not reported as duplicates.
+    let d = c.published(&dep_uri);
+    assert!(d.is_none(), "dependency diagnostics: {}", serde_json::to_string(&d).unwrap());
+    // The dependency still resolves for the project.
+    c.open(&main_uri, main_text);
+    assert_eq!(c.diagnostics(&main_uri), vec![]);
+}

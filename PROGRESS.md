@@ -7,6 +7,19 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
 
 ### Done
 
+- **LSP: no duplicate declarations for dependency sources**:
+  `add_dependencies` built the package directory as
+  `root.join(".zell/deps").join("<module>@<version>")`, so a module path
+  with `/` kept those separators in the session key
+  (`...\.zell/deps\example.com/dep@v1.0.0\src\...`), while the same file
+  opened from a URI was keyed with the native one
+  (`...\.zell\deps\example.com\dep@v1.0.0\...`). The file entered the
+  analysis twice: every declaration of an opened dependency was reported as
+  a duplicate and types from the two copies failed to unify
+  (`cannot use *Server as *Server`). The directory is now pushed component
+  by component; `dependency_sources_have_no_diagnostics` opens a dependency
+  file and asserts nothing is published for it (read-only libraries get no
+  diagnostics at all, per the publish path).
 - **`grpc-gen`** (in the grpc repository, step 5 of `grpcpla.md`): a
   proto3 reader and Zell emitter written in Zell — messages (scalars,
   repeated, maps, message fields), enums with sequential values, services

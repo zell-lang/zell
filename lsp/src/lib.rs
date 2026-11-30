@@ -592,7 +592,13 @@ impl Server {
         for p in &lock.packages {
             let Some(module) = &p.module else { continue };
             let name = format!("{}@{}", zell::package::store::escape_path(module), p.version);
-            let dir = if vendored { root.join("vendor").join(&name) } else { root.join(".zell/deps").join(&name) };
+            // The module path has `/` separators that are foreign on Windows:
+            // pushing every component keeps the session keys native, so they
+            // match the keys of the same files opened from URIs.
+            let mut dir = if vendored { root.join("vendor") } else { root.join(".zell").join("deps") };
+            for part in name.split('/') {
+                dir.push(part);
+            }
             let mut files = Vec::new();
             collect_sl(&dir.join("src"), &mut files);
             files.sort();
