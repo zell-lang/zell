@@ -105,8 +105,11 @@ the caller both directions before the server has answered; frame reading
 is shared with server-streaming through `frameStream`. Tests 9/9,
 grpcurl interop 6/6 (client-streaming `Sum` and bidi `Chat` included).
 Not done: explicit backpressure bounds (flow control paces the writes, no
-credit window of our own), a grpc-go fixture in both directions (grpcurl
-covers the wire today), reflection, gzip.
+credit window of our own), reflection (`grpc.reflection.v1alpha`) and gzip
+responses. The acceptance of the step holds both ways: `scripts/interop.sh`
+has grpcurl (grpc-go underneath) call our server, `scripts/interop-go.sh`
+has our client call a grpc-go server (`interop/go`, a hand-coded codec — no
+protoc here) — all four shapes in each direction.
 
 ## Step 5 — code generation
 
