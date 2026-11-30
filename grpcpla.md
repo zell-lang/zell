@@ -75,7 +75,7 @@ Not yet, as planned for the next waves: `@GrpcService` attribute discovery
 fixture calling our server and our client calling a grpc-go server (the
 grpcurl check covers the wire today), streaming (step 4), reflection.
 
-## Step 4 — streaming
+## Step 4 — streaming (server streaming done)
 
 server-streaming, then client-streaming, then bidi:
 - flow control and backpressure on the sender;
@@ -84,6 +84,17 @@ server-streaming, then client-streaming, then bidi:
 - `grpc.reflection.v1alpha.ServerReflection` (grpcurl introspection);
 - response gzip;
 - acceptance: streaming interop with `grpc-go` for all three shapes.
+
+Done: **server streaming** — `Server.Stream<Q, R>` with `Stream.Send`
+(write + `net.http` flush per message), `Client.OpenStream<Q, R>` with
+`ClientStream.Recv` (`io.EOF` at the end, `*StatusError` otherwise, read
+incrementally through `BodyReader`); a status returned after the first
+message lands in the final trailers (checked by the client and by
+grpcurl, interop 4/4 with a three-message stream). Tests 6/6.
+Not done: client streaming and bidi (need request streaming through
+`Server.StreamBodies` and half-close), explicit backpressure bounds
+(flow control paces the writes, no credit window of our own), grpc-go
+fixture in both directions, reflection, gzip.
 
 ## Step 5 — code generation
 
