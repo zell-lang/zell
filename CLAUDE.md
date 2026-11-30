@@ -93,7 +93,12 @@ CI releases `YYYY.M.<build>`), examples, benchmarks, performance wave 1–2
 decisions of 2026-10-23 (comma-ok map lookup, leading-dot continuation,
 type aliases, contextual `in`, keywords as attribute/field names), showcase
 repos in `zell-lang` (`zconf`, `example-web-service`, `example-cli`,
-`example-worker`; `docs/EXAMPLES.md`), documentation site
+`example-worker`, `example-grpc`; `docs/EXAMPLES.md`), gRPC (`grpcpla.md`:
+HTTP trailers and deadlines in `net.http`, the packages `zell-lang/protobuf`
+and `zell-lang/grpc` — unary, all three streaming shapes, gzip, health,
+reflection, grpcurl and grpc-go interop — and `zell grpc` in the compiler,
+which generates stubs from a `.proto`; not yet: oneof, nested declarations,
+proto2), documentation site
 (`zell-lang/docs`, Docusaurus, synced from this repo by `scripts/sync.mjs`;
 `zell doc --site` stays the offline/API source), task-contained panics with
 `file:line` backtraces on every OS (DESIGN.md "Паника", ABI.md 8.1/8.2),

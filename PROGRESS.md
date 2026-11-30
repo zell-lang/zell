@@ -3,6 +3,29 @@
 Working log of what is done and what is next, newest first. The roadmap
 and the rules are in CLAUDE.md; this file is the state between sessions.
 
+## Release 0.2.3
+
+### Done
+
+- **Version 0.2.3** (was 0.2.2): unblocks the package CIs (`otel` needs
+  `diag.Snapshot`, which 0.2.2 lacks), ships gRPC end to end (the
+  `zell grpc` subcommand, HTTP trailers, deadlines, streamed request
+  bodies, `ReturnEarly`), the packages `kafka`/`redis`/`s3`/`blob` removed
+  from the stdlib, the Windows runtime fixes (SQLite bound at run time,
+  `O_APPEND` truncation, one `println` lock) and the LSP duplicate
+  declarations of opened dependency files. Published by
+  `gh workflow run release.yml -f tag=v0.2.3 -f dry_run=false` with the
+  `toolchain-inputs` layers already current (`external=dde6ff3c`,
+  `runtime=3fc86d2b`), so no `inputs.yml` re-run.
+- **`docs/EXAMPLES.md`**: `example-grpc` added to the showcase
+  repositories; CLAUDE.md's status names the gRPC milestone.
+
+### Next
+
+1. The 2026-11-29 list continues: package remotes (`mediator`, `cron`
+   tags), `orders-service` on git dependencies, web leftovers,
+   template/migrate, #21, Windows issues, #19.
+
 ## After 2026-11-29
 
 ### Done

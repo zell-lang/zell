@@ -317,7 +317,8 @@ stable; binary releases are at the release-candidate stage.
 | Attributes and reflection (compile-time and run-time) | works |
 | Standard library | most of Go's standard library has a counterpart; see [docs/STDLIB.md](docs/STDLIB.md) for each package |
 | Networking: TCP/UDP, HTTP/1.1 + HTTP/2 client and server, WebSocket, TLS 1.2/1.3 | works |
-| Data: SQL (PostgreSQL, SQLite), Redis, Kafka, S3 clients | works |
+| Data: SQL (PostgreSQL, SQLite) in the stdlib; Redis, Kafka, S3 and blob as packages (`zell-lang/*`) | works |
+| gRPC: unary and all three streaming shapes, gzip, health, reflection, stubs from a `.proto` by `zell grpc` | works (packages `zell-lang/grpc`, `zell-lang/protobuf`) |
 | Attribute-routed web framework (routing, binding, DI, OpenAPI) | moved out until `reflect.TypesWith`; returns as the package `zell-lang/web` (in-tree sources: git tag `web-in-tree`) |
 | Tools: `fmt`, `test` (with examples), `doc`, LSP + VS Code, debugger (in-process agent, DAP, lldb/gdb) | works |
 | Packages: manifests, workspaces, git modules with MVS, lock file, module proxy | works |

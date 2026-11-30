@@ -35,7 +35,7 @@ zell test
 ## Showcase repositories
 
 These are separate repositories, **being created at the time of writing**
-— all four are published. Each is a Zell project
+— all five are published. Each is a Zell project
 (`zell.toml`), so the same two commands work everywhere: `zell run` and
 `zell test`. They need the toolchain from the
 [README](../README.md#install).
@@ -82,6 +82,23 @@ boundary, `zell build --release` for a single distributable binary.
 git clone https://github.com/zell-lang/example-cli && cd example-cli
 zell run -- --help
 zell test
+```
+
+### example-grpc — published
+
+[github.com/zell-lang/example-grpc](https://github.com/zell-lang/example-grpc):
+a gRPC library catalog with one call of every shape — unary `Get`,
+client-streaming `Add`, server-streaming `Search` and bidirectional
+`Watch`. Shows: stubs generated from a `.proto` by `zell grpc` (messages
+as structs tagged for `zell-lang/protobuf`, a typed client and a
+`Register` function), handlers over an in-memory store, gzip replies,
+the health service, and server reflection (grpcurl lists and calls it
+without the `.proto`). Needs a toolchain with gRPC support (newer than
+`v0.2.2`).
+
+```sh
+git clone https://github.com/zell-lang/example-grpc && cd example-grpc
+zell run           # the client demo runs the four calls against the server
 ```
 
 ### example-worker — published
