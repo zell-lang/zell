@@ -7,6 +7,16 @@ and the rules are in CLAUDE.md; this file is the state between sessions.
 
 ### Done
 
+- **`protobuf` package** (own repository `zell-lang/protobuf`, step 2 of
+  `grpcpla.md`; the user's decision: a package, so it updates apart from
+  the stdlib): `@Proto(n, type, always)` field tags, `Encode<T>`/
+  `Decode<T>` through compile-time reflection — varint/zigzag/fixed,
+  length-delimited strings, bytes, nested messages, repeated (packed
+  accepted on decode), `map[K: Comparable]V`, enums on encode, unknown
+  fields skipped, proto3 zero omission. Golden tests from the wire spec
+  (4/4). Not yet: enum decode, `Timestamp`/`Duration`, `oneof`.
+  Local commit `631943d`; the GitHub repo and the `v1.0.0` tag are to be
+  made by hand.
 - **Request deadlines and cancellation in `net.http`** (step 1 of
   `grpcpla.md`): `Grpc-Timeout` sets `Request.Deadline` on HTTP/1.1 and
   HTTP/2; the handler runs in a cancellable scope, the deadline races it

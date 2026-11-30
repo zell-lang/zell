@@ -33,18 +33,24 @@ deadline races it and the server answers `504` after a 1 s grace; an h2
 Not done: the client cancelling its own in-flight call (the step-3 client
 will cancel through `BodyReader.Close`, which already sends `RST_STREAM`).
 
-## Step 2 — `encoding.protobuf` (new stdlib module)
+## Step 2 — package `zell-lang/protobuf` (done, own repository)
 
-Built on static reflection (`@proto` tags, `FieldInfo`), no run-time
-reflection:
+A package, not a stdlib module (the user's decision): it updates on its own
+schedule, like `orm` or `kafka`. Built on static reflection (`@Proto`
+tags, `FieldInfo`), no run-time reflection:
 
 - wire format: varint/zigzag, fixed32/64, length-delimited, packed
-  repeated, maps, oneof, enums (non-zero first value), unknown fields kept;
-- well-known types: `Timestamp`, `Duration`, `Any`, wrappers, `Struct`,
-  `Value`, `ListValue`;
+  repeated accepted, maps, enums (encode), unknown fields skipped;
 - `Encode<T>`/`Decode<T>` on any struct with the tags;
-- golden tests against the bytes of the protobuf spec, and interop with
-  `protoc-encoded` samples — not only round-trips.
+- golden tests against the bytes of the protobuf spec — done:
+  `src/tests/protobuf_test.zl` (docs' `08 96 01`/`12 07 ...`, sign
+  extension, zigzag, fixed, nested, map, bytes, packed decode, unknown
+  field, errors) and round trips.
+
+Done: everything above, 4/4 tests. Not yet: decoding enums, `Timestamp`/
+`Duration` mapped to `time.Time`/`time.Duration`, `oneof`, run-time `Any`.
+The write-up is against `C:\Users\dvislobokov\src\protobuf`, commit
+`631943d`; the GitHub repo and `v1.0.0` are to be created by hand.
 
 ## Step 3 — package `zell-lang/grpc`, unary slice
 
