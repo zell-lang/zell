@@ -3,6 +3,29 @@
 Working log of what is done and what is next, newest first. The roadmap
 and the rules are in CLAUDE.md; this file is the state between sessions.
 
+## Release 0.2.4
+
+### Done
+
+- **Version 0.2.4** (was 0.2.3): editor quality only — renaming a method
+  now renames its whole interface family (`lsp/src/family.rs`: the
+  interface method, its implementations, the interfaces they satisfy and
+  the types promoting it; shared with change signature), and the VS Code
+  client asks for push diagnostics, so the Problems panel covers every
+  file of the project, opened or not. Published by
+  `gh workflow run release.yml -f tag=v0.2.4 -f dry_run=false`; the
+  `toolchain-inputs` layers stay current (`external=dde6ff3c`,
+  `runtime=3fc86d2b`): nothing they are keyed on changed since 0.2.3.
+- **Site** (`zell-lang/zell-site`): the `editors` page is out of draft —
+  install instructions for the VS Code extension and the IDEA plugin,
+  and what the server does.
+
+### Next
+
+1. The 2026-11-29 list continues: package remotes (`mediator`, `cron`
+   tags), `orders-service` on git dependencies, web leftovers,
+   template/migrate, #21, Windows issues, #19.
+
 ## Release 0.2.3
 
 ### Done
