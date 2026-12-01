@@ -5,7 +5,11 @@ Language support for `.zl` files:
 - **Syntax highlighting** without a server: the TextMate grammar in
   `syntaxes/zell.tmLanguage.json`.
 - **Language server** (`zell-lsp`, the `lsp/` crate of this repository):
-  diagnostics as you type (also in half-written code: the parser recovers),
+  the whole project is analysed on startup (every `.zl` of the package,
+  its dependencies and the standard library), and diagnostics for all of
+  its files are pushed to the editor, so the Problems panel covers the
+  workspace before any file is opened; diagnostics as you type (also in
+  half-written code: the parser recovers),
   quick fixes (unused variable, unhandled `T!`, unused or missing import),
   document outline, go to definition, find references, highlights, hover
   (signature + doc comment), rename across files, semantic highlighting,

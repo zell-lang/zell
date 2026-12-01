@@ -116,7 +116,7 @@ zell (CLI)  zell-lsp  zell fmt  zell test  IDEA plugin (через LSP)
 | `textDocument/didOpen`, `didChange`, `didSave`, `didClose` | `textDocumentSync`: `change: Incremental` (2), `save.includeText` | `lib.rs`, `sync.rs` |
 | `initialize`, `shutdown`, `exit` | `positionEncoding`: первая из `utf-8`/`utf-16`/`utf-32` в `general.positionEncodings` клиента, иначе `utf-16` | `lib.rs`, `encoding.rs` |
 | `$/cancelRequest` | — | `lib.rs`, `snapshot.rs` |
-| `textDocument/publishDiagnostics` (push) | — | `lib.rs` |
+| `textDocument/publishDiagnostics` (push) | — | `lib.rs` (all project files, not only open ones) |
 | `textDocument/diagnostic`, `workspace/diagnostic` (pull) | `diagnosticProvider { identifier: "zell", interFileDependencies, workspaceDiagnostics }` | `handlers.rs` |
 | `textDocument/definition`, `declaration` (= definition) | `definitionProvider`, `declarationProvider` | `handlers.rs` |
 | `textDocument/typeDefinition` | `typeDefinitionProvider` | `nav.rs` |
@@ -259,10 +259,20 @@ zell (CLI)  zell-lsp  zell fmt  zell test  IDEA plugin (через LSP)
   `initializationOptions.debug.requestDelayMs` (`{"метод": мс}`)
   замедляет обработчики для тестов; `zell/analyzerStatus` показывает
   `running` — запросы в пуле.
-- **Диагностики**: push или pull, не оба: `initializationOptions.diagnostics.mode`
-  = `auto` (по умолчанию: pull, если клиент объявил
-  `textDocument.diagnostic`, иначе push), `push` (pull не объявляется) или
-  `pull`. `resultId` — хэш диагностик файла (`unchanged`, если совпал);
+- **Диагностики**: анализ — всегда по всему проекту: начальная индексация
+  загружает все `.zl` корня (`src/**` при манифесте), зависимости из
+  `zell.lock` и std, и первый анализ стартует сразу, не дожидаясь
+  `didOpen`. Push или pull, не оба:
+  `initializationOptions.diagnostics.mode` = `auto` (по умолчанию: pull,
+  если клиент объявил `textDocument.diagnostic`, иначе push), `push` (pull
+  не объявляется) или `pull`. Push-публикация перебирает все файлы
+  анализа, а не только открытые: Problems и украшения в желобе покрывают
+  проект сразу, как только пришёл первый анализ. Клиент VS Code просит
+  `push` (`editors/vscode/src/extension.ts`): pull он запрашивает только
+  для открытых документов, и неоткрытые файлы остались бы пустыми. Файл,
+  у которого диагностик никогда не было, сообщения не получает; пустые
+  диагностики шлются только для очистки прежнего отчёта. `resultId` —
+  хэш диагностик файла (`unchanged`, если совпал);
   `workspace/diagnostic`, в котором всё `unchanged`, «паркуется» до
   анализа, который что-то меняет (клиенты, переспрашивающие сразу, не
   крутятся); после анализа — `workspace/diagnostic/refresh`, если клиент

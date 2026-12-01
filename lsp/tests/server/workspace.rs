@@ -272,3 +272,28 @@ fn trace_and_stale_changes() {
     assert!(traces.iter().any(|m| m.starts_with("analysis ")), "{traces:?}");
     assert!(traces.iter().any(|m| m.starts_with("textDocument/documentSymbol answered")), "{traces:?}");
 }
+
+/// Push mode: after each analysis the server sends diagnostics for every
+/// file of the project, opened or not, so the Problems panel covers the
+/// workspace as soon as the first analysis lands and gutter decorations
+/// appear when a file is opened.
+#[test]
+fn push_diagnostics_cover_the_whole_project() {
+    let main = "namespace app\n\nfunc main() {\n    var unused = 1\n}\n";
+    let (dir, main_uri) = project_with("main.zl", main);
+    let broken = "namespace app\n\nfunc bad() int {\n    return \"s\"\n}\n";
+    std::fs::write(dir.join("broken.zl"), broken).unwrap();
+    let broken_uri = Url::from_file_path(dir.join("broken.zl")).unwrap();
+    let clean = "namespace app\n\nfunc ok() int {\n    return 1\n}\n";
+    std::fs::write(dir.join("clean.zl"), clean).unwrap();
+    let clean_uri = Url::from_file_path(dir.join("clean.zl")).unwrap();
+    let mut c = Client::start(&dir);
+    // Only `main.zl` is opened; the rest of the project is not.
+    c.open(&main_uri, main);
+    let _ = c.diagnostics(&main_uri);
+    let published: Vec<PublishDiagnosticsParams> = c.notes.iter().filter(|n| n.method == notification::PublishDiagnostics::METHOD).map(|n| serde_json::from_value(n.params.clone()).unwrap()).collect();
+    let b = published.iter().rev().find(|p| p.uri == broken_uri).expect("a file that was never opened is published");
+    assert!(!b.diagnostics.is_empty(), "{b:?}");
+    let clean = published.iter().rev().find(|p| p.uri == clean_uri).expect("a clean file is published too");
+    assert!(clean.diagnostics.is_empty(), "{clean:?}");
+}

@@ -138,7 +138,13 @@ function createClient(exe: Executable): LanguageClient {
     // The server also pulls the `zell` section (workspace/configuration)
     // and registers its own file watchers (`**/*.zl`, `zell.toml`,
     // `zell.lock`) through client/registerCapability.
-    initializationOptions: serverSettings(),
+    //
+    // Push diagnostics instead of the server's pull default: VS Code takes
+    // pull diagnostics only for open documents, so the Problems panel
+    // would stay empty for every file the user has not opened yet. Pushed
+    // reports cover the whole project as soon as the first analysis lands
+    // (docs/TOOLING.md "LSP-сервер").
+    initializationOptions: { ...serverSettings(), diagnostics: { mode: "push" } },
   };
   return new LanguageClient("zell", "Zell Language Server", serverOptions, clientOptions);
 }

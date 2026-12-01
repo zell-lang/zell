@@ -90,7 +90,7 @@ Summary: **76 ok, 0 partial, 4 missing, 7 n.a.** (87 rows).
 
 | Method / rule | Status | Evidence | Gap |
 |---|---|---|---|
-| `textDocument/publishDiagnostics` (push) | ok | `error_is_reported_with_range_and_cleared`, `diagnostics_carry_version_fix_data_and_cross_file_notes` | `version` of open documents. |
+| `textDocument/publishDiagnostics` (push) | ok | `error_is_reported_with_range_and_cleared`, `diagnostics_carry_version_fix_data_and_cross_file_notes`, `workspace::push_diagnostics_cover_the_whole_project` | `version` of open documents. Every file of the analysis is published, not only the opened ones; a file that never had diagnostics gets no message (empty diagnostics clear a report). The VS Code client asks for this mode: it pulls diagnostics only for open documents. |
 | `textDocument/diagnostic` (pull), push XOR pull | ok | `pull_diagnostics_for_documents_and_the_workspace` | — |
 | `workspace/diagnostic` | ok | `pull_diagnostics_for_documents_and_the_workspace`, `workspace_diagnostics_stream_partial_results` | With `partialResultToken` one `$/progress` per file, then an empty result; unchanged reports are parked until an analysis changes something. |
 | `workspace/diagnostic/refresh` | ok | `pull_diagnostics_for_documents_and_the_workspace` | — |
