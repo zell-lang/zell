@@ -28,8 +28,7 @@ use crate::calls::{self, WsEdits};
 use crate::refactor::{is_word, slice};
 use std::collections::HashMap;
 use zell::ast::{self, ExprKind, TypeKind};
-use zell::sema::index::{strip_type_args, SymKey, SymbolId, SymbolKind as K};
-use zell::sema::shapes::ShapeKind;
+use zell::sema::index::{SymKey, SymbolId};
 use zell::session::Analysis;
 use zell::span::Span;
 
@@ -159,55 +158,11 @@ fn symbol_at_loc(a: &Analysis, file: usize, name: Span) -> Option<SymbolId> {
 
 /// `sym` and every declaration that must keep its signature: interface
 /// methods of that name of the interfaces its type satisfies and all
-/// implementations of those.
+/// implementations of those (see [`crate::family`]).
 fn family(a: &Analysis, sym: SymbolId) -> Result<Vec<SymbolId>, String> {
-    let g = &a.types;
-    let mut out = vec![sym];
-    let mut i = 0;
-    while i < out.len() {
-        let s = a.index.symbol(out[i]);
-        i += 1;
-        let name = s.name.to_string();
-        let Some(c) = s.container.map(|c| a.index.symbol(c)) else { continue };
-        let Some(t) = g.find(&strip_type_args(&c.full_name)) else { continue };
-        let mut found: Vec<SymbolId> = Vec::new();
-        match s.key {
-            SymKey::IfaceMethod(..) => {
-                for imp in g.implementors(t) {
-                    if let Some(l) = g.methods(imp).into_iter().find(|m| m.name == name).and_then(|m| m.loc) {
-                        found.extend(symbol_at_loc(a, l.file, l.name_span));
-                    }
-                }
-            }
-            SymKey::Func(_) if s.kind == K::Method => {
-                for &sup in g.supertypes(t) {
-                    let st = &g.types[sup as usize];
-                    if st.kind != ShapeKind::Interface || !st.methods.iter().any(|m| m.name == name) {
-                        continue;
-                    }
-                    let iface = a.index.symbols.iter().find(|x| matches!(x.key, SymKey::Interface(_)) && strip_type_args(&x.full_name) == st.name);
-                    if let Some(iface) = iface {
-                        found.extend(a.index.symbols.iter().filter(|x| x.container == Some(iface.id) && *x.name == *name && matches!(x.key, SymKey::IfaceMethod(..))).map(|x| x.id));
-                    }
-                }
-            }
-            _ => {}
-        }
-        for f in found {
-            if !out.contains(&f) {
-                out.push(f);
-            }
-        }
-    }
-    for &s in &out {
-        let sy = a.index.symbol(s);
-        match sy.loc {
-            None => return Err(format!("`{}` must keep the signature of the library declaration `{}`", a.index.symbol(sym).name, sy.full_name)),
-            Some(l) if a.is_read_only(l.file) => return Err(format!("`{}` is declared in a read-only file ({})", sy.full_name, calls::place(a, l.file, l.name_span.start))),
-            _ => {}
-        }
-    }
-    Ok(out)
+    let fam = crate::family::of(a, sym);
+    crate::family::check(a, sym, &fam, "changed")?;
+    Ok(fam.iter().filter_map(crate::family::Member::sym).collect())
 }
 
 /// Per file: plain edits and call argument lists (the list's span and

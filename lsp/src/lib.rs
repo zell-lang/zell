@@ -3,7 +3,8 @@
 //! diagnostics (pushed, or pulled with `textDocument/diagnostic` and
 //! `workspace/diagnostic`), outline, folding, selection ranges,
 //! definition, declaration, type definition, implementation, references,
-//! rename (also of import paths when files move), hover, highlights,
+//! rename (a method with its interface family; also import paths when
+//! files move), hover, highlights,
 //! semantic tokens (full, delta, range), completion (with lazy resolve),
 //! signature help, inlay hints, code actions, code lenses, formatting
 //! (`zell::fmt`, also on type), document links and workspace symbols;
@@ -44,6 +45,7 @@ mod completion;
 mod encoding;
 mod features;
 mod errconv;
+mod family;
 mod files;
 mod generate;
 mod handlers;

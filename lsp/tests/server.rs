@@ -1203,6 +1203,9 @@ mod inline;
 #[path = "server/signature.rs"]
 mod signature;
 
+#[path = "server/methods.rs"]
+mod methods;
+
 /// A dependency source in `.zell/deps` is read-only and analysed once:
 /// opening it must not report its declarations as duplicates.
 #[test]

@@ -6,7 +6,7 @@
 //! main thread against the current text.
 
 use crate::snapshot::{Answer, Done, Snap};
-use crate::{assist, features, files, hierarchy, lens, nav, path_of, range, typehier, Running, Server};
+use crate::{assist, family, features, files, hierarchy, lens, nav, path_of, range, typehier, Running, Server};
 use lsp_server::{Request, RequestId};
 use lsp_types::request::Request as _;
 use lsp_types::*;
@@ -405,6 +405,8 @@ impl Snap {
             return Ok(None);
         }
         let (sym, span) = Self::rename_target(&a, file, off).map_err(|m| (REQUEST_FAILED, m))?;
+        let fam = family::of(&a, sym);
+        family::check(&a, sym, &fam, "renamed").map_err(|m| (REQUEST_FAILED, m))?;
         let placeholder = a.index.symbol(sym).name.to_string();
         Ok(Some(PrepareRenameResponse::RangeWithPlaceholder { range: range(&a.files[file], span), placeholder }))
     }
@@ -417,9 +419,18 @@ impl Snap {
         }
         let (sym_id, _) = Self::rename_target(&a, file, off).map_err(|m| (REQUEST_FAILED, m))?;
         let sym = a.index.symbol(sym_id);
-        let mut spans: Vec<(usize, Span)> = sym.loc.map(|l| (l.file, l.name_span)).into_iter().collect();
-        spans.extend(a.references_of(sym_id).into_iter().map(|r| (r.file, r.span)));
-        if let Some(other) = Self::rename_conflict(&a, sym_id, &spans, &p.new_name) {
+        // A method is renamed with every declaration that must keep its
+        // name: the interface method, its implementations, the interfaces
+        // they satisfy and the types promoting it from an embed.
+        let fam = family::of(&a, sym_id);
+        family::check(&a, sym_id, &fam, "renamed").map_err(|m| (REQUEST_FAILED, m))?;
+        let mut spans: Vec<(usize, Span)> = Vec::new();
+        for m in fam.iter().filter_map(family::Member::sym) {
+            let ms = a.index.symbol(m);
+            spans.extend(ms.loc.map(|l| (l.file, l.name_span)));
+            spans.extend(a.references_of(m).into_iter().map(|r| (r.file, r.span)));
+        }
+        if let Some(other) = Self::rename_conflict(&a, sym_id, &fam, &spans, &p.new_name) {
             return Err((REQUEST_FAILED, other));
         }
         let mut changes: HashMap<Url, Vec<TextEdit>> = HashMap::new();
@@ -437,12 +448,12 @@ impl Snap {
         Ok(Some(self.workspace_edit(changes)))
     }
 
-    /// Why renaming `sym` (written at `spans`) to `new_name` would change
-    /// what a name means: a sibling member, a local of the same block or
-    /// one that would capture a use or be captured (`scoping.rs`, by block
-    /// scopes), or for a global a name of the namespace or an import
-    /// visible at a use.
-    fn rename_conflict(a: &Analysis, sym: zell::sema::index::SymbolId, spans: &[(usize, Span)], new_name: &str) -> Option<String> {
+    /// Why renaming the family of `sym` (written at `spans`) to `new_name`
+    /// would change what a name means: a sibling member of any declaration
+    /// of it, a local of the same block or one that would capture a use or
+    /// be captured (`scoping.rs`, by block scopes), or for a global a name
+    /// of the namespace or an import visible at a use.
+    fn rename_conflict(a: &Analysis, sym: zell::sema::index::SymbolId, fam: &[family::Member], spans: &[(usize, Span)], new_name: &str) -> Option<String> {
         use zell::sema::index::SymbolKind as K;
         let s = a.index.symbol(sym);
         if *s.name == *new_name {
@@ -453,9 +464,14 @@ impl Snap {
             let at = o.loc.map(|l| format!(" ({}:{})", a.files[l.file].path, a.files[l.file].line_col(l.name_span.start).0)).unwrap_or_default();
             format!("renaming `{}` to `{new_name}` would clash with `{}`{at}", s.name, o.full_name)
         };
-        if let Some(c) = s.container.filter(|_| !matches!(s.kind, K::Local | K::Param | K::Const)) {
-            if let Some(o) = a.index.symbols.iter().find(|o| o.container == Some(c) && *o.name == *new_name && o.id != sym) {
-                return Some(clash(o.id));
+        // Every declaration renamed with it: a member may not clash with a
+        // sibling of the same struct, enum or interface.
+        for m in fam.iter().filter_map(family::Member::sym) {
+            let ms = a.index.symbol(m);
+            if let Some(c) = ms.container.filter(|_| !matches!(ms.kind, K::Local | K::Param | K::Const)) {
+                if let Some(o) = a.index.symbols.iter().find(|o| o.container == Some(c) && *o.name == *new_name && !fam.contains(&family::Member::Sym(o.id))) {
+                    return Some(clash(o.id));
+                }
             }
         }
         if matches!(s.kind, K::Field | K::Method | K::Variant) {

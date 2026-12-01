@@ -124,7 +124,7 @@ zell (CLI)  zell-lsp  zell fmt  zell test  IDEA plugin (через LSP)
 | `textDocument/references`, `documentHighlight` | `referencesProvider`, `documentHighlightProvider` | `handlers.rs`, `assist.rs` |
 | `textDocument/hover` | `hoverProvider` | `features.rs` |
 | `textDocument/documentSymbol`, `workspace/symbol` | `documentSymbolProvider`, `workspaceSymbolProvider` | `features.rs`, `assist.rs` |
-| `textDocument/prepareRename`, `rename` | `renameProvider { prepareProvider }` | `handlers.rs`, `scoping.rs` |
+| `textDocument/prepareRename`, `rename` | `renameProvider { prepareProvider }` | `handlers.rs`, `scoping.rs`, `family.rs` |
 | `textDocument/completion`, `completionItem/resolve` | `completionProvider { triggerCharacters: ["."], resolveProvider }` | `completion.rs` |
 | `textDocument/signatureHelp` | `signatureHelpProvider` (`(`, `,`) | `assist.rs` |
 | `textDocument/inlayHint`, `inlayHint/resolve` | `inlayHintProvider { resolveProvider }` | `assist.rs` |
@@ -169,7 +169,18 @@ zell (CLI)  zell-lsp  zell fmt  zell test  IDEA plugin (через LSP)
   (`compiler/src/session/scopes.rs`, `Analysis::scopes`, по требованию):
   параметры функции и лямбды, каждый блок, `for` с переменными цикла,
   `catch` с переменной ошибки, ветка `switch`; `var`/`const` видны после
-  своего оператора. `prepareRename` там, где нет символа, —
+  своего оператора. Метод переименовывается вместе со своим семейством
+  (`lsp/src/family.rs`): методом интерфейса, которому удовлетворяет его
+  тип; реализациями этого интерфейса; методами интерфейсов, которые
+  являются его подтипами; и структурами, продвигающими его из встроенной
+  (в обе стороны — от интерфейса и от реализации). Семейство — замыкание
+  по таблице удовлетворения `Analysis::types`; соседний член любого его
+  объявления, занявший новое имя, — отказ с объяснением, а метод std,
+  зависимости или generic-типа в семействе (std не индексируется, имена
+  даёт граф типов; методов generic-типов нет в индексе символов) — отказ:
+  переименование сломало бы соответствие интерфейсу. С тем же
+  семейством работает «Change signature» (`signature.rs`).
+  `prepareRename` там, где нет символа, —
   `null`, на символе std/зависимости — ошибка с причиной. Псевдонимы
   типов (`type Celsius = float`) — символы вида `TypeAlias`
   (`SymKey::Alias` по полному имени): определение, hover, ссылки и
